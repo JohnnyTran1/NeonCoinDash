@@ -1,5 +1,6 @@
 #include "Misc/AutomationTest.h"
 #include "NeonCoinDashGameMode.h"
+#include "NeonCoinDashHUD.h"
 #include "NeonCoinPickup.h"
 #include "NeonDashComponent.h"
 #include "NeonRunnerCharacter.h"
@@ -126,7 +127,15 @@ bool FNeonCoinDashLevelScalingTest::RunTest(const FString& /*Parameters*/)
 	TestTrue(TEXT("Faster hazards each level"), L2.HazardSpeed > L1.HazardSpeed && L3.HazardSpeed > L2.HazardSpeed);
 	TestFalse(TEXT("Level 1 has no gaps"), L1.GapCount > 0);
 	TestTrue(TEXT("Level 2 enables gaps & vertical hazards"), L2.GapCount > 0 && L2.bEnableVerticalHazards);
-	TestTrue(TEXT("Level 3 enables double hazards"), L3.bEnableDoubleHazards);
+	const FNeonLevelConfig L4 = FNeonLevelGenerator::BuildConfigForLevel(4);
+	TestTrue(TEXT("Level 4 enables double hazards"), L4.bEnableDoubleHazards);
+
+	TArray<FVector> Coins1, Hazards1;
+	FNeonLevelGenerator::BuildLayoutPoints(L1, 42, Coins1, Hazards1);
+	for (int32 i = 1; i < Hazards1.Num(); ++i)
+	{
+		TestTrue(TEXT("Level 1 obstacles stay well spaced"), (Hazards1[i].X - Hazards1[i - 1].X) >= 500.0f);
+	}
 
 	return true;
 }
@@ -300,6 +309,36 @@ bool FNeonCoinDashLeaderboardTest::RunTest(const FString& /*Parameters*/)
 	GI->RecordRunResult(1, 410, 22.0f);
 	TestEqual(TEXT("Higher score updates best"), GI->GetBestScore(), 410);
 	TestEqual(TEXT("Faster time updates best"), GI->GetBestTimeForLevel(1), 22.0f);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FNeonCoinDashHudDashBarTest,
+	"NeonCoinDash.HUD.DashBarAndStatus",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FNeonCoinDashHudDashBarTest::RunTest(const FString& /*Parameters*/)
+{
+	// ComputeDashBarFillWidth clamping & scaling
+	TestEqual(TEXT("Negative ratio clamps to 0"), ANeonCoinDashHUD::ComputeDashBarFillWidth(-0.25f, 300.0f), 0.0f);
+	TestEqual(TEXT("Zero ratio gives 0 width"), ANeonCoinDashHUD::ComputeDashBarFillWidth(0.0f, 300.0f), 0.0f);
+	TestEqual(TEXT("Half ratio gives half width"), ANeonCoinDashHUD::ComputeDashBarFillWidth(0.5f, 300.0f), 150.0f);
+	TestEqual(TEXT("Full ratio gives max width"), ANeonCoinDashHUD::ComputeDashBarFillWidth(1.0f, 300.0f), 300.0f);
+	TestEqual(TEXT("Over-1 ratio clamps to max width"), ANeonCoinDashHUD::ComputeDashBarFillWidth(1.75f, 300.0f), 300.0f);
+	TestEqual(TEXT("Non-positive max width returns 0"), ANeonCoinDashHUD::ComputeDashBarFillWidth(0.5f, -10.0f), 0.0f);
+
+	// GetDashHudStatusText across states
+	TestEqual(TEXT("Dashing with i-frames"),
+		ANeonCoinDashHUD::GetDashHudStatusText(true, true, 60.0f, 35.0f), TEXT("DASHING (I-FRAMES)"));
+	TestEqual(TEXT("Dashing without i-frames"),
+		ANeonCoinDashHUD::GetDashHudStatusText(true, false, 60.0f, 35.0f), TEXT("DASHING"));
+	TestEqual(TEXT("I-frames active after dash"),
+		ANeonCoinDashHUD::GetDashHudStatusText(false, true, 20.0f, 35.0f), TEXT("I-FRAMES ACTIVE"));
+	TestEqual(TEXT("Dash ready when stamina >= DashCost"),
+		ANeonCoinDashHUD::GetDashHudStatusText(false, false, 35.0f, 35.0f), TEXT("DASH READY"));
+	TestEqual(TEXT("Recharging when stamina < DashCost"),
+		ANeonCoinDashHUD::GetDashHudStatusText(false, false, 34.9f, 35.0f), TEXT("RECHARGING"));
 
 	return true;
 }

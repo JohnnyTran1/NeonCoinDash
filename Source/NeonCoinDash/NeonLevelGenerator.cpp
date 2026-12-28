@@ -236,18 +236,18 @@ FNeonLevelConfig FNeonLevelGenerator::BuildConfigForLevel(int32 LevelNumber)
 	const int32 Lvl = FMath::Max(1, LevelNumber);
 	FNeonLevelConfig Config;
 	Config.LevelNumber = Lvl;
-	Config.TrackLength = 3600.0f + (Lvl - 1) * 1400.0f;
-	Config.TargetCoins = FMath::Clamp(6 + Lvl * 2, 6, 24);
-	Config.HazardCount = FMath::Clamp(3 + Lvl * 2, 3, 28);
-	Config.HazardSpeed = FMath::Clamp(1.35f + (Lvl - 1) * 0.25f, 1.35f, 3.8f);
+	Config.TrackLength = 3800.0f + (Lvl - 1) * 1400.0f;
+	Config.TargetCoins = FMath::Clamp(6 + Lvl * 2, 6, 22);
+	Config.HazardCount = FMath::Clamp(2 + Lvl, 3, 12);
+	Config.HazardSpeed = FMath::Clamp(1.25f + (Lvl - 1) * 0.22f, 1.25f, 3.2f);
 	Config.TimeLimitSeconds = FMath::Max(36.0f, 58.0f + (Lvl - 1) * 8.0f);
-	Config.GapCount = FMath::Clamp(Lvl - 1, 0, 8);
+	Config.GapCount = FMath::Clamp(Lvl - 1, 0, 6);
 	Config.bEnableVerticalHazards = (Lvl >= 2);
-	Config.bEnableDoubleHazards = (Lvl >= 3);
+	Config.bEnableDoubleHazards = (Lvl >= 4);
 	Config.bEnableElevatedPaths = (Lvl >= 2);
 	Config.bEnableDrones = (Lvl >= 2);
 	Config.bEnableFallingPlatforms = (Lvl >= 2);
-	Config.StormWallSpeed = FMath::Clamp(145.0f + (Lvl - 1) * 28.0f, 145.0f, 360.0f);
+	Config.StormWallSpeed = FMath::Clamp(145.0f + (Lvl - 1) * 28.0f, 145.0f, 340.0f);
 	return Config;
 }
 
@@ -270,15 +270,16 @@ void FNeonLevelGenerator::BuildLayoutPoints(const FNeonLevelConfig& Config, int3
 		OutCoins.Add(FVector(X, Y, Z));
 	}
 
-	const float HazardStart = 650.0f;
-	const float HazardEnd = Config.TrackLength - 600.0f;
-	const float HazardSpan = FMath::Max(600.0f, HazardEnd - HazardStart);
+	const float HazardStart = 920.0f;
+	const float HazardEnd = Config.TrackLength - 860.0f;
+	const float HazardSpan = FMath::Max(700.0f, HazardEnd - HazardStart);
 
 	for (int32 i = 0; i < Config.HazardCount; ++i)
 	{
+		// Evenly spaced slots with small jitter so obstacles NEVER bunch up
 		const float Alpha = (Config.HazardCount == 1) ? 0.5f : static_cast<float>(i) / static_cast<float>(Config.HazardCount - 1);
-		const float X = HazardStart + HazardSpan * Alpha + Rng.FRandRange(-90.0f, 90.0f);
-		const float Y = Rng.FRandRange(-120.0f, 120.0f);
+		const float X = HazardStart + HazardSpan * Alpha + Rng.FRandRange(-45.0f, 45.0f);
+		const float Y = 0.0f;
 		OutHazards.Add(FVector(X, Y, 85.0f));
 	}
 }
@@ -446,14 +447,7 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 		}
 	}
 
-	// 3. Checkpoints every ~1800 units
-	for (float CpX = 1800.0f; CpX < Config.TrackLength - 400.0f; CpX += 1800.0f)
-	{
-		if (ANeonCheckpoint* CP = World->SpawnActor<ANeonCheckpoint>(FVector(CpX, 0.0f, 180.0f), FRotator::ZeroRotator, SpawnParams))
-		{
-			CP->Tags.Add(GeneratedTag);
-		}
-	}
+	// Checkpoints removed per player feedback for cleaner, uninterrupted runs.
 
 	// Finish deck + open glowing Exit Door Portal
 	const float FinishDeckX = Config.TrackLength + 340.0f;
@@ -498,65 +492,63 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 		}
 	}
 
-	// Moving hazard barriers
-	const float MaxSweepY = FMath::Max(160.0f, TrackWidth * 0.5f - 180.0f);
+	// Well-spaced 3D sci-fi obstacles (EnergySweeper, OverheadGate, SpinningCross) — zero flat rectangles!
+	const float MaxSweepY = FMath::Max(160.0f, TrackWidth * 0.5f - 210.0f);
 	for (int32 i = 0; i < Summary.HazardPositions.Num(); ++i)
 	{
-		FVector Pos = Summary.HazardPositions[i];
-		const bool bVertical = Config.bEnableVerticalHazards && ((i % 3) == 1);
-		const bool bLowGate = (i % 4) == 3;
+		const FVector Pos = Summary.HazardPositions[i];
 		const float Phase = Rng.FRandRange(0.0f, PI * 2.0f);
-		const float Speed = Config.HazardSpeed * Rng.FRandRange(0.85f, 1.25f);
+		const float Speed = Config.HazardSpeed * Rng.FRandRange(0.88f, 1.18f);
+
+		ENeonHazardStyle Style = ENeonHazardStyle::EnergySweeper;
+		const int32 Mod = (i + Config.LevelNumber) % 3;
+		if (Mod == 1)      { Style = ENeonHazardStyle::OverheadGate; }
+		else if (Mod == 2) { Style = ENeonHazardStyle::SpinningCross; }
 
 		if (ANeonHazardBarrier* H = World->SpawnActor<ANeonHazardBarrier>(Pos, FRotator::ZeroRotator, SpawnParams))
 		{
 			H->Tags.Add(GeneratedTag);
 			H->MoveSpeed = Speed;
 			H->PhaseOffset = Phase;
-			if (bLowGate)
+			if (Style == ENeonHazardStyle::OverheadGate)
 			{
 				H->SetActorLocation(FVector(Pos.X, 0.0f, 152.0f));
-				H->SetActorScale3D(FVector(0.35f, TrackWidth / 100.0f, 0.65f));
-				H->MoveOffset = FVector(0.0f, 0.0f, 0.0f);
+				H->MoveOffset = FVector::ZeroVector;
+				H->SetHazardStyle(ENeonHazardStyle::OverheadGate, TrackWidth);
 			}
-			else if (bVertical)
+			else if (Style == ENeonHazardStyle::SpinningCross)
 			{
-				H->MoveOffset = FVector(0.0f, 0.0f, 130.0f);
-				H->SetActorLocation(FVector(Pos.X, Rng.FRandRange(-MaxSweepY * 0.4f, MaxSweepY * 0.4f), 165.0f));
+				const float LaneY = Rng.FRandRange(-MaxSweepY * 0.45f, MaxSweepY * 0.45f);
+				H->SetActorLocation(FVector(Pos.X, LaneY, 85.0f));
+				H->MoveOffset = FVector::ZeroVector;
+				H->SpinSpeedDegPerSec = (Rng.FRand() < 0.5f ? 1.0f : -1.0f) * (80.0f + Config.LevelNumber * 12.0f);
+				H->SetHazardStyle(ENeonHazardStyle::SpinningCross, TrackWidth);
 			}
 			else
 			{
-				H->MoveOffset = FVector(0.0f, MaxSweepY, 0.0f);
+				const bool bVertical = Config.bEnableVerticalHazards && (i % 2 == 1);
+				H->SetActorLocation(FVector(Pos.X, 0.0f, bVertical ? 145.0f : 85.0f));
+				H->MoveOffset = bVertical
+					? FVector(0.0f, 0.0f, 95.0f)
+					: FVector(0.0f, MaxSweepY, 0.0f);
+				H->SetHazardStyle(ENeonHazardStyle::EnergySweeper, TrackWidth);
 			}
 			++Summary.HazardsSpawned;
-
-			if (Config.bEnableDoubleHazards && !bLowGate && (i % 4) == 2)
-			{
-				if (ANeonHazardBarrier* Twin = World->SpawnActor<ANeonHazardBarrier>(Pos + FVector(120.0f, 0.0f, 0.0f), FRotator::ZeroRotator, SpawnParams))
-				{
-					Twin->Tags.Add(GeneratedTag);
-					Twin->MoveSpeed = Speed * 1.1f;
-					Twin->PhaseOffset = Phase + PI;
-					Twin->MoveOffset = FVector(0.0f, MaxSweepY, 0.0f);
-					++Summary.HazardsSpawned;
-				}
-			}
 		}
 	}
 
-	// 4. Patrolling Telegraphing Laser Drones (Level 2+)
-	if (Config.bEnableDrones)
+	// Patrolling Telegraphing Laser Drones placed cleanly between ground obstacles (Level 2+)
+	if (Config.bEnableDrones && Summary.HazardPositions.Num() >= 2)
 	{
-		const int32 DroneCount = FMath::Clamp(Config.LevelNumber - 1, 1, 6);
-		for (int32 d = 0; d < DroneCount; ++d)
+		const int32 DroneSlots = FMath::Min(Config.LevelNumber - 1, Summary.HazardPositions.Num() - 1);
+		for (int32 d = 0; d < DroneSlots; ++d)
 		{
-			const float Alpha = (static_cast<float>(d) + 0.5f) / static_cast<float>(DroneCount);
-			const float Dx = 900.0f + (Config.TrackLength - 1500.0f) * Alpha;
-			if (ANeonLaserDrone* Drone = World->SpawnActor<ANeonLaserDrone>(FVector(Dx, 0.0f, 430.0f), FRotator::ZeroRotator, SpawnParams))
+			const float MidX = 0.5f * (Summary.HazardPositions[d].X + Summary.HazardPositions[d + 1].X);
+			if (ANeonLaserDrone* Drone = World->SpawnActor<ANeonLaserDrone>(FVector(MidX, 0.0f, 430.0f), FRotator::ZeroRotator, SpawnParams))
 			{
 				Drone->Tags.Add(GeneratedTag);
-				Drone->PatrolAmplitudeY = MaxSweepY * 0.85f;
-				Drone->PatrolSpeed = 1.1f + Config.LevelNumber * 0.12f;
+				Drone->PatrolAmplitudeY = MaxSweepY * 0.8f;
+				Drone->PatrolSpeed = 1.05f + Config.LevelNumber * 0.12f;
 				Drone->PhaseOffset = Rng.FRandRange(0.0f, PI * 2.0f);
 			}
 		}

@@ -21,10 +21,10 @@
 ANeonRunnerCharacter::ANeonRunnerCharacter()
 {
 	PrimaryActorTick.bCanEverTick = true;
-	// Must keep ticking while paused so Escape can unpause and menu buttons work reliably.
 	PrimaryActorTick.bTickEvenWhenPaused = true;
 
-	GetCapsuleComponent()->InitCapsuleSize(42.0f, 88.0f);
+	GetCapsuleComponent()->InitCapsuleSize(42.0f, StandingHalfHeight);
+	CurrentCapsuleHalfHeight = StandingHalfHeight;
 
 	bUseControllerRotationPitch = false;
 	bUseControllerRotationYaw = false;
@@ -32,10 +32,11 @@ ANeonRunnerCharacter::ANeonRunnerCharacter()
 
 	UCharacterMovementComponent* Move = GetCharacterMovement();
 	Move->bOrientRotationToMovement = true;
-	Move->RotationRate = FRotator(0.0f, 640.0f, 0.0f);
-	Move->JumpZVelocity = 640.0f;
-	Move->AirControl = 0.5f;
+	Move->RotationRate = FRotator(0.0f, 680.0f, 0.0f);
+	Move->JumpZVelocity = 650.0f;
+	Move->AirControl = 0.52f;
 	Move->MaxWalkSpeed = WalkSpeed;
+	Move->NavAgentProps.bCanCrouch = true;
 
 	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
 	CameraBoom->SetupAttachment(RootComponent);
@@ -48,9 +49,8 @@ ANeonRunnerCharacter::ANeonRunnerCharacter()
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
 
-	// Align skeletal mesh inside capsule for human Mannequin proportions
-	GetMesh()->SetRelativeLocation(FVector(0.0f, 0.0f, -88.0f));
-	GetMesh()->SetRelativeRotation(FRotator(0.0f, -90.0f, 0.0f));
+	GetMesh()->SetRelativeLocation(FVector(0.0f, 0.0f, -StandingHalfHeight));
+	GetMesh()->SetRelativeRotation(BaseMeshRotation);
 
 	FallbackBodyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FallbackBodyMesh"));
 	FallbackBodyMesh->SetupAttachment(RootComponent);
@@ -71,7 +71,6 @@ void ANeonRunnerCharacter::BeginPlay()
 	Super::BeginPlay();
 	SpawnTransform = GetActorTransform();
 
-	// Load animated human Mannequin (Manny) mesh + unarmed locomotion AnimBP
 	bool bLoadedHuman = false;
 	if (USkeletalMesh* HumanMesh = LoadObject<USkeletalMesh>(nullptr, TEXT("/Game/Characters/Mannequins/Meshes/SKM_Manny_Simple.SKM_Manny_Simple")))
 	{
@@ -108,6 +107,134 @@ void ANeonRunnerCharacter::SetSpawnPoint(const FVector& Location, const FRotator
 	SpawnTransform = FTransform(Rotation, Location, FVector::OneVector);
 }
 
+void ANeonRunnerCharacter::StartSlide(const FVector& Direction)
+{
+	if (SlideCooldownRemaining > 0.0f || CurrentStance == ENeonRunnerStance::Sliding || CurrentStance == ENeonRunnerStance::DodgeRolling)
+	{
+		return;
+	}
+	ActionDirection = Direction.GetSafeNormal2D();
+	if (ActionDirection.IsNearlyZero())
+	{
+		ActionDirection = GetActorForwardVector().GetSafeNormal2D();
+	}
+	CurrentStance = ENeonRunnerStance::Sliding;
+	SlideTimeRemaining = SlideDuration;
+	SlideCooldownRemaining = SlideDuration + SlideCooldown;
+
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->MaxWalkSpeed = SlideInitialSpeed;
+		LaunchCharacter(ActionDirection * SlideInitialSpeed + FVector(0.0f, 0.0f, 40.0f), true, false);
+	}
+}
+
+void ANeonRunnerCharacter::StartDodgeRoll(const FVector& Direction)
+{
+	if (RollCooldownRemaining > 0.0f || CurrentStance == ENeonRunnerStance::DodgeRolling)
+	{
+		return;
+	}
+	ActionDirection = Direction.GetSafeNormal2D();
+	if (ActionDirection.IsNearlyZero())
+	{
+		ActionDirection = GetActorForwardVector().GetSafeNormal2D();
+	}
+	CurrentStance = ENeonRunnerStance::DodgeRolling;
+	RollTimeRemaining = DodgeRollDuration;
+	RollCooldownRemaining = DodgeRollDuration + DodgeRollCooldown;
+	SlideTimeRemaining = 0.0f;
+
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->MaxWalkSpeed = DodgeRollSpeed;
+		LaunchCharacter(ActionDirection * DodgeRollSpeed + FVector(0.0f, 0.0f, 90.0f), true, false);
+	}
+}
+
+void ANeonRunnerCharacter::SetCapsuleHalfHeightSmooth(float TargetHalfHeight, float DeltaSeconds)
+{
+	const float NewHalfHeight = FMath::FInterpTo(CurrentCapsuleHalfHeight, TargetHalfHeight, DeltaSeconds, 14.0f);
+	const float Delta = NewHalfHeight - CurrentCapsuleHalfHeight;
+	if (!FMath::IsNearlyZero(Delta, 0.05f))
+	{
+		GetCapsuleComponent()->SetCapsuleHalfHeight(NewHalfHeight, true);
+		CurrentCapsuleHalfHeight = NewHalfHeight;
+		GetMesh()->SetRelativeLocation(FVector(0.0f, 0.0f, -CurrentCapsuleHalfHeight));
+	}
+}
+
+void ANeonRunnerCharacter::UpdateStanceTimers(float DeltaSeconds, bool bWantsCrouch)
+{
+	SlideCooldownRemaining = FMath::Max(0.0f, SlideCooldownRemaining - DeltaSeconds);
+	RollCooldownRemaining = FMath::Max(0.0f, RollCooldownRemaining - DeltaSeconds);
+
+	if (CurrentStance == ENeonRunnerStance::DodgeRolling)
+	{
+		RollTimeRemaining -= DeltaSeconds;
+		AddMovementInput(ActionDirection, 1.0f);
+		if (RollTimeRemaining <= 0.0f)
+		{
+			CurrentStance = bWantsCrouch ? ENeonRunnerStance::Crouching : ENeonRunnerStance::Standing;
+		}
+	}
+	else if (CurrentStance == ENeonRunnerStance::Sliding)
+	{
+		SlideTimeRemaining -= DeltaSeconds;
+		const float SlideAlpha = FMath::Clamp(SlideTimeRemaining / FMath::Max(0.01f, SlideDuration), 0.0f, 1.0f);
+		const float SlideSpeedNow = FMath::Lerp(CrouchSpeed, SlideInitialSpeed, SlideAlpha);
+		GetCharacterMovement()->MaxWalkSpeed = SlideSpeedNow;
+		AddMovementInput(ActionDirection, SlideAlpha);
+		if (SlideTimeRemaining <= 0.0f)
+		{
+			CurrentStance = bWantsCrouch ? ENeonRunnerStance::Crouching : ENeonRunnerStance::Standing;
+		}
+	}
+	else
+	{
+		CurrentStance = bWantsCrouch ? ENeonRunnerStance::Crouching : ENeonRunnerStance::Standing;
+	}
+
+	const float TargetHeight = (CurrentStance == ENeonRunnerStance::Standing) ? StandingHalfHeight : CrouchedHalfHeight;
+	SetCapsuleHalfHeightSmooth(TargetHeight, DeltaSeconds);
+
+	const float TargetBoomZ = (CurrentStance == ENeonRunnerStance::Standing) ? 55.0f : 22.0f;
+	CameraBoom->SocketOffset.Z = FMath::FInterpTo(CameraBoom->SocketOffset.Z, TargetBoomZ, DeltaSeconds, 10.0f);
+}
+
+void ANeonRunnerCharacter::ApplyVisualPose(float DeltaSeconds)
+{
+	FRotator TargetRot = BaseMeshRotation;
+	FVector TargetScale(1.0f, 1.0f, 1.0f);
+
+	if (CurrentStance == ENeonRunnerStance::DodgeRolling)
+	{
+		const float Progress = 1.0f - FMath::Clamp(RollTimeRemaining / FMath::Max(0.01f, DodgeRollDuration), 0.0f, 1.0f);
+		TargetRot.Roll = Progress * 360.0f;
+		TargetScale = FVector(1.0f, 1.0f, 0.72f);
+	}
+	else if (CurrentStance == ENeonRunnerStance::Sliding)
+	{
+		TargetRot.Roll = -58.0f;
+		TargetScale = FVector(1.0f, 1.0f, 0.78f);
+	}
+	else if (CurrentStance == ENeonRunnerStance::Crouching)
+	{
+		TargetScale = FVector(1.0f, 1.0f, 0.68f);
+	}
+
+	const FRotator CurrentRot = GetMesh()->GetRelativeRotation();
+	if (CurrentStance == ENeonRunnerStance::DodgeRolling)
+	{
+		GetMesh()->SetRelativeRotation(TargetRot);
+	}
+	else
+	{
+		GetMesh()->SetRelativeRotation(FMath::RInterpTo(CurrentRot, TargetRot, DeltaSeconds, 14.0f));
+	}
+	GetMesh()->SetRelativeScale3D(FMath::VInterpTo(GetMesh()->GetRelativeScale3D(), TargetScale, DeltaSeconds, 12.0f));
+}
+
 void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
@@ -127,7 +254,6 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 	}
 	bWasPauseDown = bPauseDown;
 
-	// While paused, route left mouse clicks to HUD pause menu buttons and skip movement/camera
 	if (GameMode->IsGamePaused())
 	{
 		const bool bLeftDown = PC->IsInputKeyDown(EKeys::LeftMouseButton);
@@ -182,6 +308,7 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 		AddControllerPitchInput(-MouseDY * MousePitchSensitivity);
 	}
 
+	// Read directional movement input
 	float Forward = 0.0f;
 	if (PC->IsInputKeyDown(EKeys::W) || PC->IsInputKeyDown(EKeys::Up)) { Forward += 1.0f; }
 	if (PC->IsInputKeyDown(EKeys::S) || PC->IsInputKeyDown(EKeys::Down)) { Forward -= 1.0f; }
@@ -190,21 +317,60 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 	if (PC->IsInputKeyDown(EKeys::D) || PC->IsInputKeyDown(EKeys::Right)) { Right += 1.0f; }
 	if (PC->IsInputKeyDown(EKeys::A) || PC->IsInputKeyDown(EKeys::Left)) { Right -= 1.0f; }
 
-	const bool bDash = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
-	GetCharacterMovement()->MaxWalkSpeed = bDash ? DashSpeed : WalkSpeed;
+	const FRotator YawRot(0.0f, PC->GetControlRotation().Yaw, 0.0f);
+	const FVector ForwardDir = FRotationMatrix(YawRot).GetUnitAxis(EAxis::X);
+	const FVector RightDir = FRotationMatrix(YawRot).GetUnitAxis(EAxis::Y);
+	const FVector InputDir = (ForwardDir * Forward + RightDir * Right).GetSafeNormal2D();
 
-	if (!FMath::IsNearlyZero(Forward) || !FMath::IsNearlyZero(Right))
+	const bool bDash = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+	const bool bWantsCrouch = PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl) || PC->IsInputKeyDown(EKeys::C);
+	const bool bRollDown = PC->IsInputKeyDown(EKeys::Q) || PC->IsInputKeyDown(EKeys::LeftAlt);
+
+	// Dodge Roll (Q / Alt) — grants brief invulnerability through lasers!
+	if (bRollDown && !bWasRollDown)
 	{
-		const FRotator YawRot(0.0f, PC->GetControlRotation().Yaw, 0.0f);
-		const FVector ForwardDir = FRotationMatrix(YawRot).GetUnitAxis(EAxis::X);
-		const FVector RightDir = FRotationMatrix(YawRot).GetUnitAxis(EAxis::Y);
-		AddMovementInput(ForwardDir, Forward);
-		AddMovementInput(RightDir, Right);
+		StartDodgeRoll(InputDir.IsNearlyZero() ? ForwardDir : InputDir);
+	}
+	bWasRollDown = bRollDown;
+
+	// Slide when pressing Crouch (Ctrl / C) while moving fast; otherwise crouch
+	const float CurrentHorizSpeed = GetVelocity().Size2D();
+	if (bWantsCrouch && !bWasCrouchDown && CurrentHorizSpeed > 320.0f && GetCharacterMovement()->IsMovingOnGround())
+	{
+		StartSlide(InputDir.IsNearlyZero() ? GetActorForwardVector().GetSafeNormal2D() : InputDir);
+	}
+	bWasCrouchDown = bWantsCrouch;
+
+	UpdateStanceTimers(DeltaSeconds, bWantsCrouch);
+	ApplyVisualPose(DeltaSeconds);
+
+	// Standard walking/dashing/crouching movement when not locked into a roll or slide
+	if (CurrentStance == ENeonRunnerStance::Standing || CurrentStance == ENeonRunnerStance::Crouching)
+	{
+		if (CurrentStance == ENeonRunnerStance::Crouching)
+		{
+			GetCharacterMovement()->MaxWalkSpeed = CrouchSpeed;
+		}
+		else
+		{
+			GetCharacterMovement()->MaxWalkSpeed = bDash ? DashSpeed : WalkSpeed;
+		}
+
+		if (!FMath::IsNearlyZero(Forward) || !FMath::IsNearlyZero(Right))
+		{
+			AddMovementInput(ForwardDir, Forward);
+			AddMovementInput(RightDir, Right);
+		}
 	}
 
 	const bool bJumpDown = PC->IsInputKeyDown(EKeys::SpaceBar);
 	if (bJumpDown && !bWasJumpDown)
 	{
+		if (CurrentStance == ENeonRunnerStance::Sliding || CurrentStance == ENeonRunnerStance::Crouching)
+		{
+			CurrentStance = ENeonRunnerStance::Standing;
+			SlideTimeRemaining = 0.0f;
+		}
 		Jump();
 	}
 	else if (!bJumpDown && bWasJumpDown)
@@ -216,12 +382,15 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 
 bool ANeonRunnerCharacter::TriggerHazardRespawn()
 {
-	if (HitCooldownRemaining > 0.0f)
+	if (IsInvulnerable())
 	{
 		return false;
 	}
 
 	HitCooldownRemaining = 0.85f;
+	CurrentStance = ENeonRunnerStance::Standing;
+	SlideTimeRemaining = 0.0f;
+	RollTimeRemaining = 0.0f;
 	SetActorTransform(SpawnTransform, false, nullptr, ETeleportType::TeleportPhysics);
 	GetCharacterMovement()->StopMovementImmediately();
 	return true;

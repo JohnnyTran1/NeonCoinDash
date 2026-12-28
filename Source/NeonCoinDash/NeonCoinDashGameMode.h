@@ -80,6 +80,9 @@ public:
 	bool IsDoorOpen() const { return bDoorUnlocked; }
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	bool HasAllCoinsBonus() const { return bAllCoinsBonusAwarded; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
 	bool IsGamePaused() const { return bIsPaused; }
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
@@ -87,6 +90,9 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "NeonCoinDash|Rules", meta = (ClampMin = "1"))
 	int32 TargetCoins = 10;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "NeonCoinDash|Rules", meta = (ClampMin = "0"))
+	int32 AllCoinsBonusPoints = 100;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "NeonCoinDash|Rules", meta = (ClampMin = "1.0"))
 	float MatchDurationSeconds = 60.0f;
@@ -113,7 +119,10 @@ private:
 	float TimeRemaining = 60.0f;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
-	bool bDoorUnlocked = false;
+	bool bDoorUnlocked = true;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	bool bAllCoinsBonusAwarded = false;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
 	bool bIsPaused = false;

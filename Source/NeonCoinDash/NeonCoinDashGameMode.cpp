@@ -40,12 +40,16 @@ void ANeonCoinDashGameMode::BeginPlay()
 	const FNeonLevelConfig Config = FNeonLevelGenerator::BuildConfigForLevel(CurrentLevel);
 	TargetCoins = Config.TargetCoins;
 	MatchDurationSeconds = Config.TimeLimitSeconds;
-	bDoorUnlocked = false;
 	bIsPaused = false;
 	ResetMatch();
 
 	const FNeonGeneratedLevelSummary Summary = FNeonLevelGenerator::GenerateWorld(GetWorld(), Config, CurrentSeed);
 	ActiveExitDoor = Summary.ExitDoor;
+	if (ActiveExitDoor)
+	{
+		// Exit door is always open — coins are bonus score, not a gate!
+		ActiveExitDoor->SetDoorOpen(true);
+	}
 	if (Summary.CoinsSpawned > 0)
 	{
 		TargetCoins = Summary.CoinsSpawned;
@@ -62,7 +66,7 @@ void ANeonCoinDashGameMode::BeginPlay()
 				Runner->GetCharacterMovement()->StopMovementImmediately();
 			}
 		}
-		PC->SetControlRotation(FRotator(-12.0f, 0.0f, 0.0f));
+		PC->SetControlRotation(FRotator(-10.0f, 0.0f, 0.0f));
 	}
 
 	UGameplayStatics::SetGamePaused(this, false);
@@ -88,18 +92,10 @@ void ANeonCoinDashGameMode::AddCoinScore(int32 Points)
 	Score += Points;
 	++CoinsCollected;
 
-	if (CoinsCollected >= TargetCoins)
+	if (!bAllCoinsBonusAwarded && CoinsCollected >= TargetCoins)
 	{
-		bDoorUnlocked = true;
-		if (ActiveExitDoor)
-		{
-			ActiveExitDoor->SetDoorOpen(true);
-		}
-		else
-		{
-			// Fallback for unit/headless contexts without a placed exit door.
-			MatchState = ENeonMatchState::Won;
-		}
+		bAllCoinsBonusAwarded = true;
+		Score += AllCoinsBonusPoints;
 	}
 }
 
@@ -111,7 +107,7 @@ void ANeonCoinDashGameMode::AdvanceMatchTimer(float DeltaSeconds)
 	}
 
 	TimeRemaining = FMath::Max(0.0f, TimeRemaining - DeltaSeconds);
-	if (TimeRemaining <= 0.0f && CoinsCollected < TargetCoins)
+	if (TimeRemaining <= 0.0f)
 	{
 		MatchState = ENeonMatchState::Lost;
 	}
@@ -132,11 +128,12 @@ void ANeonCoinDashGameMode::ResetMatch()
 	Score = 0;
 	CoinsCollected = 0;
 	TimeRemaining = MatchDurationSeconds;
-	bDoorUnlocked = false;
+	bDoorUnlocked = true;
+	bAllCoinsBonusAwarded = false;
 	MatchState = ENeonMatchState::Playing;
 	if (ActiveExitDoor)
 	{
-		ActiveExitDoor->SetDoorOpen(false);
+		ActiveExitDoor->SetDoorOpen(true);
 	}
 }
 
@@ -161,6 +158,10 @@ void ANeonCoinDashGameMode::StartNewRun()
 
 void ANeonCoinDashGameMode::CompleteLevelAndAdvance()
 {
+	if (MatchState == ENeonMatchState::Won)
+	{
+		return;
+	}
 	MatchState = ENeonMatchState::Won;
 	if (UNeonCoinDashGameInstance* GI = GetGameInstance<UNeonCoinDashGameInstance>())
 	{

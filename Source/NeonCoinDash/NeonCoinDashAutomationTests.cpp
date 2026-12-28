@@ -3,37 +3,38 @@
 #include "NeonCoinPickup.h"
 #include "NeonHazardBarrier.h"
 #include "NeonLevelGenerator.h"
+#include "NeonRunnerCharacter.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
-	FNeonCoinDashScoreAndWinTest,
+	FNeonCoinDashScoreAndBonusTest,
 	"NeonCoinDash.GameMode.ScoreAndWin",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
-bool FNeonCoinDashScoreAndWinTest::RunTest(const FString& /*Parameters*/)
+bool FNeonCoinDashScoreAndBonusTest::RunTest(const FString& /*Parameters*/)
 {
 	ANeonCoinDashGameMode* GameMode = NewObject<ANeonCoinDashGameMode>();
 	GameMode->TargetCoins = 3;
+	GameMode->AllCoinsBonusPoints = 100;
 	GameMode->MatchDurationSeconds = 30.0f;
 	GameMode->ResetMatch();
 
 	TestEqual(TEXT("Initial score is zero"), GameMode->GetScore(), 0);
 	TestEqual(TEXT("Initial coins is zero"), GameMode->GetCoinsCollected(), 0);
-	TestFalse(TEXT("Door starts locked"), GameMode->IsDoorOpen());
+	TestTrue(TEXT("Exit door starts open without needing all coins"), GameMode->IsDoorOpen());
+	TestFalse(TEXT("All-coins bonus not yet awarded"), GameMode->HasAllCoinsBonus());
 	TestEqual(TEXT("Initial state is Playing"), GameMode->GetMatchState(), ENeonMatchState::Playing);
 
 	GameMode->AddCoinScore(10);
 	GameMode->AddCoinScore(15);
 	TestEqual(TEXT("Score accumulates"), GameMode->GetScore(), 25);
-	TestEqual(TEXT("Still playing before target"), GameMode->GetMatchState(), ENeonMatchState::Playing);
+	TestFalse(TEXT("Bonus waits for last coin"), GameMode->HasAllCoinsBonus());
 
 	GameMode->AddCoinScore(10);
-	TestTrue(TEXT("Door unlocks at target coins"), GameMode->IsDoorOpen());
-	TestEqual(TEXT("State flips to Won without door actor"), GameMode->GetMatchState(), ENeonMatchState::Won);
-
-	GameMode->AddCoinScore(50);
-	TestEqual(TEXT("Score ignores coins after win"), GameMode->GetScore(), 35);
+	TestTrue(TEXT("Bonus awarded when all coins collected"), GameMode->HasAllCoinsBonus());
+	TestEqual(TEXT("All-coins bonus added to score"), GameMode->GetScore(), 135);
+	TestEqual(TEXT("Match stays Playing until entering exit door"), GameMode->GetMatchState(), ENeonMatchState::Playing);
 
 	return true;
 }
@@ -152,6 +153,25 @@ bool FNeonCoinDashRandomSeedTest::RunTest(const FString& /*Parameters*/)
 		}
 	}
 	TestTrue(TEXT("Different seeds produce randomized coin layouts"), bAnyDifferent);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FNeonCoinDashRunnerRollTest,
+	"NeonCoinDash.Runner.DodgeRollInvulnerability",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FNeonCoinDashRunnerRollTest::RunTest(const FString& /*Parameters*/)
+{
+	ANeonRunnerCharacter* Runner = NewObject<ANeonRunnerCharacter>();
+	TestEqual(TEXT("Starts standing"), Runner->GetRunnerStance(), ENeonRunnerStance::Standing);
+	TestFalse(TEXT("Not invulnerable while standing"), Runner->IsInvulnerable());
+
+	Runner->StartDodgeRoll(FVector::ForwardVector);
+	TestEqual(TEXT("Enters dodge roll stance"), Runner->GetRunnerStance(), ENeonRunnerStance::DodgeRolling);
+	TestTrue(TEXT("Invulnerable during dodge roll"), Runner->IsInvulnerable());
+	TestFalse(TEXT("Hazard respawn blocked while rolling"), Runner->TriggerHazardRespawn());
 
 	return true;
 }

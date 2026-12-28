@@ -27,7 +27,13 @@ public:
 	int32 PointValue = 10;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NeonCoinDash")
-	float SpinSpeedDegPerSec = 120.0f;
+	float SpinSpeedDegPerSec = 140.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NeonCoinDash")
+	float BobAmplitude = 14.0f;
+
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NeonCoinDash")
+	float BobFrequency = 2.6f;
 
 protected:
 	virtual void BeginPlay() override;
@@ -48,5 +54,7 @@ protected:
 	TObjectPtr<UStaticMeshComponent> CoinMesh;
 
 private:
+	FVector BaseLocation = FVector::ZeroVector;
+	float ElapsedTime = 0.0f;
 	bool bCollected = false;
 };

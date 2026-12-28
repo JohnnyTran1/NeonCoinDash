@@ -7,6 +7,16 @@
     "blender-mcp": {
       "command": "E:\\DevTools\\uv-bin\\mcp-for-blender.exe",
       "args": []
+    },
+    "agentboard": {
+      "command": "E:\\DevTools\\node\\node-v26.15.1-win-x64\\node.exe",
+      "args": [
+        "E:\\Tools\\AgentBoard\\bin\\agentboard.js",
+        "mcp"
+      ],
+      "env": {
+        "AGENTBOARD_STORE": "E:\\Tools\\AgentBoard\\data\\agentboard.sqlite"
+      }
     }
   }
 }

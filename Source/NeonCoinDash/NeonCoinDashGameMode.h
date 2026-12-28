@@ -20,6 +20,7 @@ class NEONCOINDASH_API ANeonCoinDashGameMode : public AGameModeBase
 public:
 	ANeonCoinDashGameMode();
 
+	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
@@ -29,7 +30,13 @@ public:
 	void AdvanceMatchTimer(float DeltaSeconds);
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
+	void ApplyHazardPenalty(float PenaltySeconds = 3.0f);
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
 	void ResetMatch();
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
+	void RestartLevel();
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
 	int32 GetScore() const { return Score; }

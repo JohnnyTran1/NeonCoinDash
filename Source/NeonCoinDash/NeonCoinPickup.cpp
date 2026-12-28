@@ -2,27 +2,46 @@
 
 #include "Components/SphereComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "GameFramework/Pawn.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "NeonCoinDashGameMode.h"
+#include "UObject/ConstructorHelpers.h"
 
 ANeonCoinPickup::ANeonCoinPickup()
 {
 	PrimaryActorTick.bCanEverTick = true;
 
 	CollisionSphere = CreateDefaultSubobject<USphereComponent>(TEXT("CollisionSphere"));
-	CollisionSphere->InitSphereRadius(60.0f);
+	CollisionSphere->InitSphereRadius(68.0f);
 	CollisionSphere->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
+	CollisionSphere->SetGenerateOverlapEvents(true);
 	SetRootComponent(CollisionSphere);
 
 	CoinMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("CoinMesh"));
 	CoinMesh->SetupAttachment(CollisionSphere);
 	CoinMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	CoinMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 90.0f));
+	CoinMesh->SetRelativeScale3D(FVector(0.75f, 0.75f, 0.14f));
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
+	if (CylinderMesh.Succeeded())
+	{
+		CoinMesh->SetStaticMesh(CylinderMesh.Object);
+	}
 }
 
 void ANeonCoinPickup::BeginPlay()
 {
 	Super::BeginPlay();
+	BaseLocation = GetActorLocation();
 	CollisionSphere->OnComponentBeginOverlap.AddDynamic(this, &ANeonCoinPickup::HandleOverlapBegin);
+
+	if (UMaterialInstanceDynamic* Mat = CoinMesh->CreateDynamicMaterialInstance(0))
+	{
+		Mat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.78f, 0.05f, 1.0f));
+	}
 }
 
 void ANeonCoinPickup::Tick(float DeltaSeconds)
@@ -30,7 +49,11 @@ void ANeonCoinPickup::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	if (!bCollected)
 	{
+		ElapsedTime += DeltaSeconds;
 		AddActorLocalRotation(FRotator(0.0f, SpinSpeedDegPerSec * DeltaSeconds, 0.0f));
+		FVector NewLocation = BaseLocation;
+		NewLocation.Z += FMath::Sin(ElapsedTime * BobFrequency) * BobAmplitude;
+		SetActorLocation(NewLocation);
 	}
 }
 
@@ -42,7 +65,10 @@ void ANeonCoinPickup::HandleOverlapBegin(
 	bool /*bFromSweep*/,
 	const FHitResult& /*SweepResult*/)
 {
-	TryCollect(OtherActor);
+	if (Cast<APawn>(OtherActor))
+	{
+		TryCollect(OtherActor);
+	}
 }
 
 bool ANeonCoinPickup::TryCollect(AActor* Collector)

@@ -1,0 +1,52 @@
+# Visual Studio / IDE files
+.vs/
+.vscode/
+.idea/
+*.VC.db
+*.VC.VC.opendb
+*.opensdf
+*.opendb
+*.sdf
+*.sln
+*.suo
+*.user
+*.userprefs
+*.xcodeproj
+*.xcworkspace
+
+# Unreal Engine generated folders
+Binaries/
+DerivedDataCache/
+Intermediate/
+Saved/
+Build/
+
+# Except keep project Build config/icons if you explicitly add them:
+!Build/Windows/
+!Build/Windows/**
+
+# Compiled object / crash / temp files
+*.pdb
+*.obj
+*.ilk
+*.exp
+*.lib
+*.dmp
+*.log
+*.tmp
+*.bak
+*.swp
+*~
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Packaged builds
+StagedBuilds/
+Packaged/
+Releases/
+
+# Local AI / secret overrides
+.env
+.env.local
+.mcp.local.json

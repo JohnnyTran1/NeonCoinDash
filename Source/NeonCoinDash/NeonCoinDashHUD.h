@@ -15,6 +15,9 @@ public:
 	virtual void DrawHUD() override;
 	bool HandleMenuClick(float MouseX, float MouseY, ANeonCoinDashGameMode* GameMode);
 
+	static float ComputeDashBarFillWidth(float StaminaRatio, float MaxBarWidth);
+	static FString GetDashHudStatusText(bool bIsDashing, bool bIsInvulnerable, float Stamina, float DashCost);
+
 private:
 	struct FMenuButtonRect
 	{

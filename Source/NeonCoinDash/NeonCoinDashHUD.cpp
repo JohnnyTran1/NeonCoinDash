@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "NeonCoinDashGameMode.h"
+#include "NeonDashComponent.h"
 #include "NeonRunnerCharacter.h"
 
 void ANeonCoinDashHUD::DrawHUD()
@@ -107,6 +108,60 @@ void ANeonCoinDashHUD::DrawHUD()
 	const FString ControlsText = TEXT("WASD: Move  |  Mouse: Look  |  Space: Jump  |  Shift: Dash  |  C/Ctrl: Crouch/Slide  |  Q/Alt: Roll  |  Esc: Menu");
 	DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.72f), W * 0.5f - 455.0f, H - 52.0f, 910.0f, 34.0f);
 	DrawText(ControlsText, FLinearColor(0.84f, 0.92f, 0.98f, 0.96f), W * 0.5f - 436.0f, H - 45.0f, Font, 0.98f);
+
+	// Dash Stamina bar & i-frame indicator above the bottom controls bar
+	if (!GameMode->IsGamePaused())
+	{
+		if (APlayerController* PC = GetOwningPlayerController())
+		{
+			if (ANeonRunnerCharacter* Runner = Cast<ANeonRunnerCharacter>(PC->GetPawn()))
+			{
+				if (UNeonDashComponent* Dash = Runner->GetDashComponent())
+				{
+					const float Stamina = Dash->GetStamina();
+					const float StaminaRatio = Dash->GetStaminaRatio();
+					const bool bIsDashing = Dash->IsDashing();
+					const bool bIsInvulnerable = Runner->IsInvulnerable();
+
+					const float DashPanelW = 380.0f;
+					const float DashPanelH = 56.0f;
+					const float DashPanelX = W * 0.5f - DashPanelW * 0.5f;
+					const float DashPanelY = H - 118.0f;
+
+					const float BarX = DashPanelX + 14.0f;
+					const float BarY = DashPanelY + 32.0f;
+					const float MaxBarW = DashPanelW - 28.0f;
+					const float BarH = 14.0f;
+
+					FLinearColor BarColor(0.20f, 0.88f, 0.94f, 1.0f); // Cyan/emerald when ready
+					if (bIsDashing || bIsInvulnerable)
+					{
+						BarColor = FLinearColor(0.22f, 0.96f, 0.52f, 1.0f); // Bright green during dash/i-frames
+					}
+					else if (Stamina < Dash->DashCost)
+					{
+						BarColor = FLinearColor(0.98f, 0.72f, 0.20f, 1.0f); // Amber while recharging
+					}
+
+					DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.80f), DashPanelX, DashPanelY, DashPanelW, DashPanelH);
+					DrawRect(FLinearColor(0.08f, 0.12f, 0.20f, 0.92f), BarX, BarY, MaxBarW, BarH);
+
+					const float FillW = ComputeDashBarFillWidth(StaminaRatio, MaxBarW);
+					if (FillW > 0.0f)
+					{
+						DrawRect(BarColor, BarX, BarY, FillW, BarH);
+					}
+
+					const int32 StaminaPct = FMath::RoundToInt(FMath::Clamp(StaminaRatio, 0.0f, 1.0f) * 100.0f);
+					const FString StaminaLabel = FString::Printf(TEXT("DASH STAMINA: %d%%"), StaminaPct);
+					const FString StatusLabel = GetDashHudStatusText(bIsDashing, bIsInvulnerable, Stamina, Dash->DashCost);
+
+					DrawText(StaminaLabel, FLinearColor(0.88f, 0.94f, 0.98f, 1.0f), BarX, DashPanelY + 8.0f, Font, 0.95f);
+					DrawText(StatusLabel, BarColor, DashPanelX + 198.0f, DashPanelY + 8.0f, Font, 0.95f);
+				}
+			}
+		}
+	}
 
 	// Escape Pause Menu + Settings submenu
 	if (GameMode->IsGamePaused())
@@ -220,4 +275,34 @@ bool ANeonCoinDashHUD::HandleMenuClick(float MouseX, float MouseY, ANeonCoinDash
 		}
 	}
 	return false;
+}
+
+float ANeonCoinDashHUD::ComputeDashBarFillWidth(float StaminaRatio, float MaxBarWidth)
+{
+	if (MaxBarWidth <= 0.0f)
+	{
+		return 0.0f;
+	}
+	return FMath::Clamp(StaminaRatio, 0.0f, 1.0f) * MaxBarWidth;
+}
+
+FString ANeonCoinDashHUD::GetDashHudStatusText(bool bIsDashing, bool bIsInvulnerable, float Stamina, float DashCost)
+{
+	if (bIsDashing && bIsInvulnerable)
+	{
+		return TEXT("DASHING (I-FRAMES)");
+	}
+	if (bIsDashing)
+	{
+		return TEXT("DASHING");
+	}
+	if (bIsInvulnerable)
+	{
+		return TEXT("I-FRAMES ACTIVE");
+	}
+	if (Stamina >= DashCost)
+	{
+		return TEXT("DASH READY");
+	}
+	return TEXT("RECHARGING");
 }

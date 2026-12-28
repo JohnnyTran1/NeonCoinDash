@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "NeonCoinDashGameInstance.h"
 #include "NeonCoinDashGameMode.generated.h"
 
 class ANeonExitDoor;
@@ -54,6 +55,21 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
 	void QuitGame();
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash|Settings")
+	void AdjustVisualSetting(FName SettingName, float Delta);
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash|Settings")
+	void ResetVisualSettings();
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash|Settings")
+	void ApplyVisualSettingsToWorld();
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash|Settings")
+	FNeonVisualSettings GetVisualSettings() const;
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash|Settings")
+	float GetMouseSensitivity() const { return GetVisualSettings().MouseSensitivity; }
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
 	int32 GetScore() const { return Score; }
@@ -132,4 +148,6 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<ANeonExitDoor> ActiveExitDoor;
+
+	FNeonVisualSettings FallbackSettings;
 };

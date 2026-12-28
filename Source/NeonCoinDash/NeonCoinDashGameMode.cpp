@@ -1,6 +1,8 @@
 #include "NeonCoinDashGameMode.h"
 
+#include "Engine/PostProcessVolume.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -47,13 +49,14 @@ void ANeonCoinDashGameMode::BeginPlay()
 	ActiveExitDoor = Summary.ExitDoor;
 	if (ActiveExitDoor)
 	{
-		// Exit door is always open — coins are bonus score, not a gate!
 		ActiveExitDoor->SetDoorOpen(true);
 	}
 	if (Summary.CoinsSpawned > 0)
 	{
 		TargetCoins = Summary.CoinsSpawned;
 	}
+
+	ApplyVisualSettingsToWorld();
 
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
 	{
@@ -180,6 +183,106 @@ void ANeonCoinDashGameMode::SetPaused(bool bPaused)
 	bIsPaused = bPaused;
 	UGameplayStatics::SetGamePaused(this, bIsPaused);
 	ApplyInputModeForPauseState();
+}
+
+FNeonVisualSettings ANeonCoinDashGameMode::GetVisualSettings() const
+{
+	if (const UNeonCoinDashGameInstance* GI = GetGameInstance<UNeonCoinDashGameInstance>())
+	{
+		return GI->VisualSettings;
+	}
+	return FallbackSettings;
+}
+
+void ANeonCoinDashGameMode::AdjustVisualSetting(FName SettingName, float Delta)
+{
+	FNeonVisualSettings& Target = (GetGameInstance<UNeonCoinDashGameInstance>() != nullptr)
+		? GetGameInstance<UNeonCoinDashGameInstance>()->VisualSettings
+		: FallbackSettings;
+
+	if (SettingName == TEXT("Brightness"))
+	{
+		Target.Brightness += Delta;
+	}
+	else if (SettingName == TEXT("Bloom"))
+	{
+		Target.BloomIntensity += Delta;
+	}
+	else if (SettingName == TEXT("Reflections"))
+	{
+		Target.ReflectionGlare += Delta;
+	}
+	else if (SettingName == TEXT("Sensitivity"))
+	{
+		Target.MouseSensitivity += Delta;
+	}
+	Target.Clamp();
+
+	if (UNeonCoinDashGameInstance* GI = GetGameInstance<UNeonCoinDashGameInstance>())
+	{
+		GI->SaveSettings();
+	}
+	ApplyVisualSettingsToWorld();
+}
+
+void ANeonCoinDashGameMode::ResetVisualSettings()
+{
+	if (UNeonCoinDashGameInstance* GI = GetGameInstance<UNeonCoinDashGameInstance>())
+	{
+		GI->ResetVisualSettings();
+	}
+	else
+	{
+		FallbackSettings = FNeonVisualSettings();
+	}
+	ApplyVisualSettingsToWorld();
+}
+
+void ANeonCoinDashGameMode::ApplyVisualSettingsToWorld()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	const FNeonVisualSettings S = GetVisualSettings();
+	for (TActorIterator<APostProcessVolume> It(World); It; ++It)
+	{
+		APostProcessVolume* PPV = *It;
+		if (!PPV || !PPV->bUnbound)
+		{
+			continue;
+		}
+		FPostProcessSettings& P = PPV->Settings;
+
+		// Soft, eye-friendly brightness gain + exposure clamp
+		P.bOverride_ColorGain = true;
+		P.ColorGain = FVector4(S.Brightness, S.Brightness, S.Brightness, 1.0f);
+
+		P.bOverride_AutoExposureBias = true;
+		P.AutoExposureBias = FMath::Lerp(-0.7f, 0.3f, (S.Brightness - 0.30f) / 1.10f);
+		P.bOverride_AutoExposureMinBrightness = true;
+		P.AutoExposureMinBrightness = 0.85f;
+		P.bOverride_AutoExposureMaxBrightness = true;
+		P.AutoExposureMaxBrightness = 1.15f;
+
+		// Adjustable bloom / glow (low default prevents blinding halos)
+		P.bOverride_BloomIntensity = true;
+		P.BloomIntensity = S.BloomIntensity;
+		P.bOverride_BloomThreshold = true;
+		P.BloomThreshold = 1.25f;
+
+		// Adjustable reflection glare (SSR + reflection intensity)
+		P.bOverride_ScreenSpaceReflectionIntensity = true;
+		P.ScreenSpaceReflectionIntensity = S.ReflectionGlare * 100.0f;
+		P.bOverride_LumenReflectionQuality = true;
+		P.LumenReflectionQuality = FMath::Clamp(S.ReflectionGlare, 0.1f, 1.0f);
+
+		// Keep colors rich without harsh oversaturation
+		P.bOverride_ColorSaturation = true;
+		P.ColorSaturation = FVector4(1.06f, 1.04f, 1.08f, 1.0f);
+	}
 }
 
 void ANeonCoinDashGameMode::ApplyInputModeForPauseState()

@@ -119,17 +119,19 @@ namespace
 			PPV->bUnbound = true;
 			FPostProcessSettings& S = PPV->Settings;
 			S.bOverride_BloomIntensity = true;
-			S.BloomIntensity = 1.25f;
+			S.BloomIntensity = 0.18f;
 			S.bOverride_BloomThreshold = true;
-			S.BloomThreshold = 0.7f;
+			S.BloomThreshold = 1.25f;
 			S.bOverride_ColorSaturation = true;
-			S.ColorSaturation = FVector4(1.18f, 1.12f, 1.22f, 1.0f);
+			S.ColorSaturation = FVector4(1.06f, 1.04f, 1.08f, 1.0f);
 			S.bOverride_VignetteIntensity = true;
-			S.VignetteIntensity = 0.28f;
+			S.VignetteIntensity = 0.22f;
+			S.bOverride_ScreenSpaceReflectionIntensity = true;
+			S.ScreenSpaceReflectionIntensity = 20.0f;
 			S.bOverride_AutoExposureMinBrightness = true;
-			S.AutoExposureMinBrightness = 0.55f;
+			S.AutoExposureMinBrightness = 0.85f;
 			S.bOverride_AutoExposureMaxBrightness = true;
-			S.AutoExposureMaxBrightness = 1.6f;
+			S.AutoExposureMaxBrightness = 1.15f;
 		}
 
 		// Rich violet-indigo twilight atmospheric sky (replaces the black void!)
@@ -147,7 +149,7 @@ namespace
 		if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-11.0f, 172.0f, 0.0f), Params))
 		{
 			Sun->Tags.Add(GeneratedTag);
-			Sun->GetLightComponent()->SetIntensity(3.2f);
+			Sun->GetLightComponent()->SetIntensity(1.5f);
 			Sun->GetLightComponent()->SetLightColor(FLinearColor(1.0f, 0.72f, 0.65f, 1.0f));
 			if (UDirectionalLightComponent* DLC = Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))
 			{
@@ -159,7 +161,7 @@ namespace
 		if (ASkyLight* Sky = World->SpawnActor<ASkyLight>(FVector(0.0f, 0.0f, 800.0f), FRotator::ZeroRotator, Params))
 		{
 			Sky->Tags.Add(GeneratedTag);
-			Sky->GetLightComponent()->SetIntensity(1.8f);
+			Sky->GetLightComponent()->SetIntensity(0.95f);
 			Sky->GetLightComponent()->SetLightColor(FLinearColor(0.75f, 0.78f, 1.0f, 1.0f));
 			Sky->GetLightComponent()->bRealTimeCapture = true;
 		}
@@ -479,7 +481,7 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 		const float Alpha = static_cast<float>(i) / static_cast<float>(FMath::Max(1, LightCount - 1));
 		const float X = Alpha * Config.TrackLength;
 		const FLinearColor LightColor = (i % 2 == 0) ? AccentA : AccentB;
-		SpawnNeonLight(World, FVector(X, 0.0f, 360.0f), LightColor, 20000.0f, 1800.0f);
+		SpawnNeonLight(World, FVector(X, 0.0f, 360.0f), LightColor, 6000.0f, 1600.0f);
 	}
 
 	return Summary;

@@ -74,8 +74,8 @@ void ANeonExitDoor::Tick(float DeltaSeconds)
 	PulseTime += DeltaSeconds;
 	if (PortalLight)
 	{
-		const float BaseIntensity = bDoorOpen ? 40000.0f : 12000.0f;
-		const float Pulse = bDoorOpen ? 12000.0f * FMath::Sin(PulseTime * 5.0f) : 2500.0f * FMath::Sin(PulseTime * 2.0f);
+		const float BaseIntensity = bDoorOpen ? 10500.0f : 4500.0f;
+		const float Pulse = bDoorOpen ? 2800.0f * FMath::Sin(PulseTime * 4.0f) : 800.0f * FMath::Sin(PulseTime * 2.0f);
 		PortalLight->SetIntensity(BaseIntensity + Pulse);
 	}
 }

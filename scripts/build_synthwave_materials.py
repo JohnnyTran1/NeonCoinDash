@@ -83,13 +83,13 @@ float centerGlow = saturate(1.0 - abs(WP.y) / 140.0) * 0.25;
 float3 col = GridColor * (lineMask * 4.5 + centerGlow) + AccentColor * (majorLine * 7.5);
 return col;
 """
-    emissive = add_custom(mat, code, [("WP", wp, ""), ("GridColor", grid_col, ""), ("AccentColor", accent_col, "")], "NeonGrid")
+    emissive = add_custom(mat, code.replace("lineMask * 4.5 + centerGlow", "lineMask * 1.25 + centerGlow").replace("majorLine * 7.5", "majorLine * 1.9").replace("* 0.25", "* 0.08"), [("WP", wp, ""), ("GridColor", grid_col, ""), ("AccentColor", accent_col, "")], "NeonGrid")
     base = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -180)
     base.set_editor_property("constant", unreal.LinearColor(0.03, 0.035, 0.08, 1.0))
     rough = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 180)
-    rough.set_editor_property("r", 0.22)
+    rough.set_editor_property("r", 0.68)
     metal = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 260)
-    metal.set_editor_property("r", 0.65)
+    metal.set_editor_property("r", 0.15)
     MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
@@ -106,7 +106,7 @@ float2 f = abs(frac(p - 0.5) - 0.5) / max(fwidth(p), 0.008);
 float grid = 1.0 - min(min(f.x, f.y), 1.0);
 float distFade = saturate(1.0 - length(WP.xy - float2(2500.0, 0.0)) / 18000.0);
 float3 base = float3(0.04, 0.02, 0.10);
-return base + GridColor * (grid * 2.4 * distFade);
+return base + GridColor * (grid * 0.85 * distFade);
 """
     emissive = add_custom(mat, code, [("WP", wp, ""), ("GridColor", grid_col, "")], "OutrunSea")
     MEL.connect_material_property(emissive, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
@@ -139,7 +139,7 @@ float3 winCol = lerp(WindowColorA, WindowColorB, step(0.80, hash));
 float amber = step(0.93, hash);
 winCol = lerp(winCol, float3(1.0, 0.72, 0.22), amber);
 
-return winCol * (lit * 3.2);
+return winCol * (lit * 1.15);
 """
     emissive = add_custom(
         mat, code,
@@ -149,9 +149,9 @@ return winCol * (lit * 3.2);
     base = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant3Vector, -300, -180)
     base.set_editor_property("constant", unreal.LinearColor(0.025, 0.025, 0.06, 1.0))
     rough = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 180)
-    rough.set_editor_property("r", 0.35)
+    rough.set_editor_property("r", 0.72)
     metal = MEL.create_material_expression(mat, unreal.MaterialExpressionConstant, -300, 260)
-    metal.set_editor_property("r", 0.75)
+    metal.set_editor_property("r", 0.25)
     MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
@@ -174,7 +174,7 @@ float inLower = step(y, 0.58);
 float band = frac(y * 16.0);
 float gapWidth = lerp(0.46, 0.12, y / 0.58);
 float stripeMask = (inLower > 0.5) ? step(gapWidth, band) : 1.0;
-return grad * (stripeMask * 9.5 + (1.0 - stripeMask) * 0.25);
+return grad * (stripeMask * 2.8 + (1.0 - stripeMask) * 0.15);
 """
     # Use a 2-float custom input (UV)
     custom = MEL.create_material_expression(mat, unreal.MaterialExpressionCustom, -220, 0)
@@ -191,11 +191,11 @@ return grad * (stripeMask * 9.5 + (1.0 - stripeMask) * 0.25);
 def build_all():
     if not unreal.EditorAssetLibrary.does_directory_exist(OUT_DIR):
         unreal.EditorAssetLibrary.make_directory(OUT_DIR)
-    build_solid_neon("M_Synth_NeonCyan", (0.05, 0.92, 1.0), 8.5)
-    build_solid_neon("M_Synth_NeonMagenta", (1.0, 0.10, 0.52), 9.0)
-    build_solid_neon("M_Synth_NeonGold", (1.0, 0.80, 0.10), 10.0)
-    build_solid_neon("M_Synth_NeonGreen", (0.10, 1.0, 0.45), 9.5)
-    build_solid_neon("M_Synth_NeonViolet", (0.62, 0.25, 1.0), 8.5)
+    build_solid_neon("M_Synth_NeonCyan", (0.08, 0.85, 0.96), 2.1)
+    build_solid_neon("M_Synth_NeonMagenta", (0.95, 0.14, 0.50), 2.3)
+    build_solid_neon("M_Synth_NeonGold", (1.0, 0.78, 0.16), 2.7)
+    build_solid_neon("M_Synth_NeonGreen", (0.14, 0.94, 0.48), 2.5)
+    build_solid_neon("M_Synth_NeonViolet", (0.58, 0.28, 0.96), 2.1)
     build_neon_grid()
     build_cloud_sea()
     build_skyscraper()

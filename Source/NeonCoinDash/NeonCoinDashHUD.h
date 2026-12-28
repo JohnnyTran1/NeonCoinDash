@@ -26,4 +26,5 @@ private:
 	};
 
 	TArray<FMenuButtonRect> PauseButtons;
+	bool bShowSettingsSubmenu = false;
 };

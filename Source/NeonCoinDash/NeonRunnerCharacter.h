@@ -7,6 +7,7 @@
 class USpringArmComponent;
 class UCameraComponent;
 class UStaticMeshComponent;
+class UNeonDashComponent;
 
 UENUM(BlueprintType)
 enum class ENeonRunnerStance : uint8
@@ -43,7 +44,10 @@ public:
 	ENeonRunnerStance GetRunnerStance() const { return CurrentStance; }
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
-	bool IsInvulnerable() const { return CurrentStance == ENeonRunnerStance::DodgeRolling || HitCooldownRemaining > 0.0f; }
+	bool IsInvulnerable() const;
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	UNeonDashComponent* GetDashComponent() const { return DashComponent; }
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
 	float GetRollCooldownRemaining() const { return RollCooldownRemaining; }
@@ -108,6 +112,9 @@ protected:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Visual")
 	TObjectPtr<UStaticMeshComponent> FallbackBodyMesh;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NeonCoinDash")
+	TObjectPtr<UNeonDashComponent> DashComponent;
+
 private:
 	void UpdateStanceTimers(float DeltaSeconds, bool bWantsCrouch);
 	void ApplyVisualPose(float DeltaSeconds);
@@ -130,4 +137,5 @@ private:
 	bool bWasLeftClickDown = false;
 	bool bWasCrouchDown = false;
 	bool bWasRollDown = false;
+	bool bWasDashDown = false;
 };

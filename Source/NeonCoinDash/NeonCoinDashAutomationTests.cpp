@@ -1,6 +1,8 @@
 #include "Misc/AutomationTest.h"
 #include "NeonCoinDashGameMode.h"
 #include "NeonCoinPickup.h"
+#include "NeonDashComponent.h"
+#include "NeonRunnerCharacter.h"
 #include "NeonHazardBarrier.h"
 #include "NeonLevelGenerator.h"
 #include "NeonRunnerCharacter.h"
@@ -172,6 +174,80 @@ bool FNeonCoinDashRunnerRollTest::RunTest(const FString& /*Parameters*/)
 	TestEqual(TEXT("Enters dodge roll stance"), Runner->GetRunnerStance(), ENeonRunnerStance::DodgeRolling);
 	TestTrue(TEXT("Invulnerable during dodge roll"), Runner->IsInvulnerable());
 	TestFalse(TEXT("Hazard respawn blocked while rolling"), Runner->TriggerHazardRespawn());
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FNeonCoinDashStaminaAndCooldownTest,
+	"NeonCoinDash.Dash.StaminaAndCooldown",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FNeonCoinDashStaminaAndCooldownTest::RunTest(const FString& /*Parameters*/)
+{
+	UNeonDashComponent* Dash = NewObject<UNeonDashComponent>();
+	Dash->MaxStamina = 100.0f;
+	Dash->DashCost = 40.0f;
+	Dash->StaminaRegenPerSecond = 25.0f;
+	Dash->DashDuration = 0.25f;
+	Dash->DashCooldown = 0.25f;
+	Dash->InvulnerabilityDuration = 0.35f;
+	Dash->ResetDashState();
+
+	TestEqual(TEXT("Starts at full stamina"), Dash->GetStamina(), 100.0f);
+	TestTrue(TEXT("First dash succeeds"), Dash->TryTriggerDash());
+	TestEqual(TEXT("Stamina decreases by DashCost"), Dash->GetStamina(), 60.0f);
+	TestTrue(TEXT("Dash is active"), Dash->IsDashing());
+	TestFalse(TEXT("Duplicate trigger during active dash/cooldown is rejected"), Dash->TryTriggerDash());
+
+	Dash->TickDash(0.30f);
+	TestFalse(TEXT("Dash finished after DashDuration"), Dash->IsDashing());
+	Dash->TickDash(0.25f);
+	TestEqual(TEXT("Cooldown reaches zero"), Dash->GetDashCooldownRemaining(), 0.0f);
+
+	TestTrue(TEXT("Second dash succeeds once cooldown clears"), Dash->TryTriggerDash());
+	Dash->TickDash(0.60f);
+	TestFalse(TEXT("Third dash rejected when stamina is below DashCost"), Dash->TryTriggerDash());
+
+	Dash->TickDash(10.0f);
+	TestEqual(TEXT("Regenerated stamina clamps at MaxStamina"), Dash->GetStamina(), 100.0f);
+	TestEqual(TEXT("Stamina ratio clamps at 1.0"), Dash->GetStaminaRatio(), 1.0f);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FNeonCoinDashInvulnerabilityFramesTest,
+	"NeonCoinDash.Dash.InvulnerabilityFrames",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FNeonCoinDashInvulnerabilityFramesTest::RunTest(const FString& /*Parameters*/)
+{
+	ANeonRunnerCharacter* Runner = NewObject<ANeonRunnerCharacter>();
+	UNeonDashComponent* Dash = Runner->GetDashComponent();
+	TestNotNull(TEXT("Runner owns a DashComponent"), Dash);
+	if (!Dash)
+	{
+		return false;
+	}
+
+	Dash->DashDuration = 0.20f;
+	Dash->DashCooldown = 0.10f;
+	Dash->InvulnerabilityDuration = 0.35f;
+	Dash->ResetDashState();
+
+	TestFalse(TEXT("Runner is not invulnerable before dash"), Runner->IsInvulnerable());
+	TestTrue(TEXT("Runner dash triggers"), Dash->TryTriggerDash());
+	TestTrue(TEXT("Runner gains i-frames immediately on dash"), Runner->IsInvulnerable());
+	TestFalse(TEXT("Hazard respawn is blocked during dash i-frames"), Runner->TriggerHazardRespawn());
+
+	Dash->TickDash(0.25f);
+	TestFalse(TEXT("Dash ended at 0.25s"), Dash->IsDashing());
+	TestTrue(TEXT("I-frames remain active at 0.25s"), Runner->IsInvulnerable());
+
+	Dash->TickDash(0.15f);
+	TestFalse(TEXT("I-frames expire after InvulnerabilityDuration"), Runner->IsInvulnerable());
+	TestTrue(TEXT("Hazard respawn succeeds once i-frames expire"), Runner->TriggerHazardRespawn());
 
 	return true;
 }

@@ -16,6 +16,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NeonCoinDashGameMode.h"
 #include "NeonCoinDashHUD.h"
+#include "NeonDashComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 ANeonRunnerCharacter::ANeonRunnerCharacter()
@@ -64,6 +65,8 @@ ANeonRunnerCharacter::ANeonRunnerCharacter()
 	{
 		FallbackBodyMesh->SetStaticMesh(CubeMesh.Object);
 	}
+
+	DashComponent = CreateDefaultSubobject<UNeonDashComponent>(TEXT("DashComponent"));
 }
 
 void ANeonRunnerCharacter::BeginPlay()
@@ -299,13 +302,14 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 	float MouseDX = 0.0f;
 	float MouseDY = 0.0f;
 	PC->GetInputMouseDelta(MouseDX, MouseDY);
+	const float SensScale = GameMode->GetMouseSensitivity();
 	if (!FMath::IsNearlyZero(MouseDX))
 	{
-		AddControllerYawInput(MouseDX * MouseYawSensitivity);
+		AddControllerYawInput(MouseDX * MouseYawSensitivity * SensScale);
 	}
 	if (!FMath::IsNearlyZero(MouseDY))
 	{
-		AddControllerPitchInput(-MouseDY * MousePitchSensitivity);
+		AddControllerPitchInput(-MouseDY * MousePitchSensitivity * SensScale);
 	}
 
 	// Read directional movement input
@@ -322,9 +326,20 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 	const FVector RightDir = FRotationMatrix(YawRot).GetUnitAxis(EAxis::Y);
 	const FVector InputDir = (ForwardDir * Forward + RightDir * Right).GetSafeNormal2D();
 
-	const bool bDash = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
+	const bool bDashDown = PC->IsInputKeyDown(EKeys::LeftShift) || PC->IsInputKeyDown(EKeys::RightShift);
 	const bool bWantsCrouch = PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl) || PC->IsInputKeyDown(EKeys::C);
 	const bool bRollDown = PC->IsInputKeyDown(EKeys::Q) || PC->IsInputKeyDown(EKeys::LeftAlt);
+
+	// Stamina-gated Dash (Shift) — grants brief speed burst + invulnerability frames
+	if (bDashDown && !bWasDashDown && DashComponent && CurrentStance != ENeonRunnerStance::DodgeRolling)
+	{
+		if (DashComponent->TryTriggerDash())
+		{
+			const FVector DashDir = InputDir.IsNearlyZero() ? GetActorForwardVector().GetSafeNormal2D() : InputDir;
+			LaunchCharacter(DashDir * DashSpeed + FVector(0.0f, 0.0f, 25.0f), true, false);
+		}
+	}
+	bWasDashDown = bDashDown;
 
 	// Dodge Roll (Q / Alt) — grants brief invulnerability through lasers!
 	if (bRollDown && !bWasRollDown)
@@ -353,7 +368,8 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 		}
 		else
 		{
-			GetCharacterMovement()->MaxWalkSpeed = bDash ? DashSpeed : WalkSpeed;
+			const bool bIsDashing = DashComponent && DashComponent->IsDashing();
+			GetCharacterMovement()->MaxWalkSpeed = bIsDashing ? DashSpeed : WalkSpeed;
 		}
 
 		if (!FMath::IsNearlyZero(Forward) || !FMath::IsNearlyZero(Right))
@@ -380,6 +396,13 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 	bWasJumpDown = bJumpDown;
 }
 
+bool ANeonRunnerCharacter::IsInvulnerable() const
+{
+	return CurrentStance == ENeonRunnerStance::DodgeRolling
+		|| HitCooldownRemaining > 0.0f
+		|| (DashComponent && DashComponent->IsInvulnerable());
+}
+
 bool ANeonRunnerCharacter::TriggerHazardRespawn()
 {
 	if (IsInvulnerable())
@@ -391,6 +414,10 @@ bool ANeonRunnerCharacter::TriggerHazardRespawn()
 	CurrentStance = ENeonRunnerStance::Standing;
 	SlideTimeRemaining = 0.0f;
 	RollTimeRemaining = 0.0f;
+	if (DashComponent)
+	{
+		DashComponent->ResetDashState();
+	}
 	SetActorTransform(SpawnTransform, false, nullptr, ETeleportType::TeleportPhysics);
 	GetCharacterMovement()->StopMovementImmediately();
 	return true;

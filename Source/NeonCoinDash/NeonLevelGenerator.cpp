@@ -9,11 +9,13 @@
 #include "Engine/DirectionalLight.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/PointLight.h"
+#include "Engine/PostProcessVolume.h"
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NeonCoinPickup.h"
 #include "NeonExitDoor.h"
@@ -23,12 +25,13 @@ namespace
 {
 	const FName GeneratedTag(TEXT("NeonGenerated"));
 
-	AStaticMeshActor* SpawnColoredMesh(
+	AStaticMeshActor* SpawnStyledMesh(
 		UWorld* World,
 		UStaticMesh* Mesh,
+		UMaterialInterface* Material,
 		const FVector& Location,
 		const FVector& Scale,
-		const FLinearColor& Color,
+		const FLinearColor& FallbackColor,
 		bool bEnableCollision = true,
 		const FRotator& Rotation = FRotator::ZeroRotator)
 	{
@@ -52,9 +55,13 @@ namespace
 			SMC->SetCastShadow(false);
 		}
 		Actor->SetActorScale3D(Scale);
-		if (UMaterialInstanceDynamic* Mat = SMC->CreateDynamicMaterialInstance(0))
+		if (Material)
 		{
-			Mat->SetVectorParameterValue(TEXT("Color"), Color);
+			SMC->SetMaterial(0, Material);
+		}
+		else if (UMaterialInstanceDynamic* Mat = SMC->CreateDynamicMaterialInstance(0))
+		{
+			Mat->SetVectorParameterValue(TEXT("Color"), FallbackColor);
 		}
 		return Actor;
 	}
@@ -79,18 +86,23 @@ namespace
 		const FNeonLevelConfig& Config,
 		FRandomStream& Rng,
 		const FLinearColor& AccentA,
-		const FLinearColor& AccentB)
+		const FLinearColor& AccentB,
+		UMaterialInterface* MatAccentA,
+		UMaterialInterface* MatAccentB,
+		UMaterialInterface* MatSkyscraper,
+		UMaterialInterface* MatCloudSea,
+		UMaterialInterface* MatSun)
 	{
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-		// Remove duplicate lights/fog from the base map so our themed sky takes over cleanly
+		// Remove old sky/fog/pp volumes so each level cleanly applies its Synthwave theme
 		TArray<AActor*> OldEnv;
 		for (TActorIterator<AActor> It(World); It; ++It)
 		{
 			AActor* A = *It;
 			if (!A) { continue; }
-			if (A->IsA<ADirectionalLight>() || A->IsA<ASkyLight>() || A->IsA<AExponentialHeightFog>() || A->IsA<ASkyAtmosphere>())
+			if (A->IsA<ADirectionalLight>() || A->IsA<ASkyLight>() || A->IsA<AExponentialHeightFog>() || A->IsA<ASkyAtmosphere>() || A->IsA<APostProcessVolume>())
 			{
 				OldEnv.Add(A);
 			}
@@ -100,106 +112,142 @@ namespace
 			A->Destroy();
 		}
 
-		// Atmospheric Sky (eliminates the black void with a rich twilight/dusk gradient!)
+		// Crisp HDR Bloom + Synthwave color tinting via Unbound PostProcessVolume
+		if (APostProcessVolume* PPV = World->SpawnActor<APostProcessVolume>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
+		{
+			PPV->Tags.Add(GeneratedTag);
+			PPV->bUnbound = true;
+			FPostProcessSettings& S = PPV->Settings;
+			S.bOverride_BloomIntensity = true;
+			S.BloomIntensity = 1.25f;
+			S.bOverride_BloomThreshold = true;
+			S.BloomThreshold = 0.7f;
+			S.bOverride_ColorSaturation = true;
+			S.ColorSaturation = FVector4(1.18f, 1.12f, 1.22f, 1.0f);
+			S.bOverride_VignetteIntensity = true;
+			S.VignetteIntensity = 0.28f;
+			S.bOverride_AutoExposureMinBrightness = true;
+			S.AutoExposureMinBrightness = 0.55f;
+			S.bOverride_AutoExposureMaxBrightness = true;
+			S.AutoExposureMaxBrightness = 1.6f;
+		}
+
+		// Rich violet-indigo twilight atmospheric sky (replaces the black void!)
 		if (ASkyAtmosphere* Atmo = World->SpawnActor<ASkyAtmosphere>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
 		{
 			Atmo->Tags.Add(GeneratedTag);
 			if (USkyAtmosphereComponent* Comp = Atmo->GetComponent())
 			{
-				Comp->SetRayleighScattering(FLinearColor(0.20f, 0.26f, 0.65f, 1.0f));
-				Comp->SetMieScatteringScale(0.012f);
+				Comp->SetRayleighScattering(FLinearColor(0.28f, 0.16f, 0.68f, 1.0f));
+				Comp->SetMieScatteringScale(0.018f);
 			}
 		}
 
-		// Low golden-pink dusk sun shining toward the track for dramatic silhouettes
-		if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-14.0f, 165.0f, 0.0f), Params))
+		// Low golden-pink sunset directional light shining down the corridor
+		if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-11.0f, 172.0f, 0.0f), Params))
 		{
 			Sun->Tags.Add(GeneratedTag);
-			Sun->GetLightComponent()->SetIntensity(3.4f);
-			Sun->GetLightComponent()->SetLightColor(FLinearColor(1.0f, 0.80f, 0.68f, 1.0f));
+			Sun->GetLightComponent()->SetIntensity(3.2f);
+			Sun->GetLightComponent()->SetLightColor(FLinearColor(1.0f, 0.72f, 0.65f, 1.0f));
 			if (UDirectionalLightComponent* DLC = Cast<UDirectionalLightComponent>(Sun->GetLightComponent()))
 			{
 				DLC->bAtmosphereSunLight = true;
 			}
 		}
 
-		// SkyLight capturing the dusk sky + cool bounce onto the runway
+		// Real-time SkyLight bounce so the human runner & rails stay crisp and readable
 		if (ASkyLight* Sky = World->SpawnActor<ASkyLight>(FVector(0.0f, 0.0f, 800.0f), FRotator::ZeroRotator, Params))
 		{
 			Sky->Tags.Add(GeneratedTag);
-			Sky->GetLightComponent()->SetIntensity(1.65f);
-			Sky->GetLightComponent()->SetLightColor(FLinearColor(0.75f, 0.85f, 1.0f, 1.0f));
+			Sky->GetLightComponent()->SetIntensity(1.8f);
+			Sky->GetLightComponent()->SetLightColor(FLinearColor(0.75f, 0.78f, 1.0f, 1.0f));
 			Sky->GetLightComponent()->bRealTimeCapture = true;
 		}
 
-		// Colored horizon fog haze so distant skyscrapers fade smoothly into twilight sky
-		if (AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(FVector(0.0f, 0.0f, -600.0f), FRotator::ZeroRotator, Params))
+		// Glowing magenta-indigo horizon haze
+		if (AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(FVector(0.0f, 0.0f, -650.0f), FRotator::ZeroRotator, Params))
 		{
 			Fog->Tags.Add(GeneratedTag);
 			UExponentialHeightFogComponent* FC = Fog->GetComponent();
-			FC->SetFogDensity(0.018f);
-			FC->SetFogHeightFalloff(0.14f);
-			const FLinearColor FogTint = (AccentA * 0.28f + AccentB * 0.18f) + FLinearColor(0.08f, 0.06f, 0.18f, 1.0f);
+			FC->SetFogDensity(0.015f);
+			FC->SetFogHeightFalloff(0.11f);
+			const FLinearColor FogTint = (AccentA * 0.22f + AccentB * 0.30f) + FLinearColor(0.12f, 0.04f, 0.22f, 1.0f);
 			FC->SetFogInscatteringColor(FogTint);
-			FC->SetStartDistance(600.0f);
+			FC->SetStartDistance(900.0f);
 		}
 
-		// Giant synthwave horizon sun/moon disc far beyond the Exit Door
-		SpawnColoredMesh(
+		// Giant striped Synthwave Sunset Disc far behind the Exit Door
+		SpawnStyledMesh(
 			World,
 			SphereMesh,
-			FVector(Config.TrackLength + 12500.0f, 0.0f, 2200.0f),
-			FVector(58.0f, 58.0f, 58.0f),
-			FLinearColor(1.0f, 0.58f, 0.25f, 1.0f),
+			MatSun,
+			FVector(Config.TrackLength + 13500.0f, 0.0f, 2400.0f),
+			FVector(76.0f, 76.0f, 76.0f),
+			FLinearColor(1.0f, 0.50f, 0.22f, 1.0f),
 			false);
 
-		// Cloud-sea floor far below the sky-highway so looking down never shows void
-		SpawnColoredMesh(
+		// Glowing Outrun perspective grid sea far below the elevated sky-highway
+		SpawnStyledMesh(
 			World,
 			CubeMesh,
+			MatCloudSea,
 			FVector(Config.TrackLength * 0.5f, 0.0f, -2400.0f),
-			FVector(420.0f, 420.0f, 1.0f),
-			FLinearColor(0.07f, 0.09f, 0.20f, 1.0f),
+			FVector(460.0f, 460.0f, 1.0f),
+			FLinearColor(0.08f, 0.03f, 0.16f, 1.0f),
 			false);
 
-		// Distant cyber-city skyline towers flanking both sides of the elevated track
-		const float CityEndX = Config.TrackLength + 4500.0f;
+		// Sky-City skyscrapers with procedural glowing windows, rooftop crowns, and antennas
+		const float CityEndX = Config.TrackLength + 6000.0f;
 		for (int32 Side = -1; Side <= 1; Side += 2)
 		{
-			for (float X = -1800.0f; X <= CityEndX; X += Rng.FRandRange(650.0f, 1050.0f))
+			for (float X = -2200.0f; X <= CityEndX; X += Rng.FRandRange(580.0f, 920.0f))
 			{
-				const float DistY = Side * Rng.FRandRange(1800.0f, 5600.0f);
-				const float WidthX = Rng.FRandRange(3.5f, 9.0f);
-				const float WidthY = Rng.FRandRange(3.5f, 9.0f);
-				const float Height = Rng.FRandRange(14.0f, 52.0f);
+				const float DistY = Side * Rng.FRandRange(1650.0f, 5800.0f);
+				const float WidthX = Rng.FRandRange(3.8f, 9.5f);
+				const float WidthY = Rng.FRandRange(3.8f, 9.5f);
+				const float Height = Rng.FRandRange(16.0f, 58.0f);
 				const float CenterZ = -2400.0f + Height * 50.0f;
+				const float RoofZ = CenterZ + Height * 50.0f;
 
-				const FLinearColor TowerColor(
-					Rng.FRandRange(0.05f, 0.11f),
-					Rng.FRandRange(0.06f, 0.13f),
-					Rng.FRandRange(0.14f, 0.24f),
-					1.0f);
-				SpawnColoredMesh(World, CubeMesh, FVector(X, DistY, CenterZ), FVector(WidthX, WidthY, Height), TowerColor, false);
+				SpawnStyledMesh(World, CubeMesh, MatSkyscraper, FVector(X, DistY, CenterZ), FVector(WidthX, WidthY, Height), FLinearColor(0.04f, 0.05f, 0.12f, 1.0f), false);
 
-				// Glowing rooftop crown beacon strip for strong depth and horizon color
-				const FLinearColor CrownColor = (Rng.FRand() < 0.5f) ? AccentA : AccentB;
-				SpawnColoredMesh(
-					World,
-					CubeMesh,
-					FVector(X, DistY, CenterZ + Height * 50.0f + 16.0f),
-					FVector(WidthX * 1.04f, WidthY * 1.04f, 0.35f),
-					CrownColor,
-					false);
+				const bool bUseA = Rng.FRand() < 0.5f;
+				UMaterialInterface* CrownMat = bUseA ? MatAccentA : MatAccentB;
+				const FLinearColor CrownFallback = bUseA ? AccentA : AccentB;
+
+				// Glowing rooftop crown halo strip
+				SpawnStyledMesh(World, CubeMesh, CrownMat, FVector(X, DistY, RoofZ + 18.0f), FVector(WidthX * 1.05f, WidthY * 1.05f, 0.36f), CrownFallback, false);
+
+				// Vertical corner neon strip + antenna on taller towers
+				if (Height > 30.0f)
+				{
+					SpawnStyledMesh(World, CubeMesh, CrownMat, FVector(X, DistY - Side * WidthY * 50.0f, CenterZ), FVector(0.22f, 0.22f, Height), CrownFallback, false);
+					SpawnStyledMesh(World, CubeMesh, CrownMat, FVector(X, DistY, RoofZ + 220.0f), FVector(0.18f, 0.18f, 4.2f), CrownFallback, false);
+				}
 			}
 		}
 
-		// Overhead neon gantry arches spanning the runway every ~1000 units for sense of speed
+		// Floating static neon speed-trail streaks flanking the skyway
+		for (int32 i = 0; i < 22; ++i)
+		{
+			const float Side = (i % 2 == 0) ? -1.0f : 1.0f;
+			const float X = Rng.FRandRange(-800.0f, Config.TrackLength + 2000.0f);
+			const float Y = Side * Rng.FRandRange(1050.0f, 1750.0f);
+			const float Z = Rng.FRandRange(-550.0f, 420.0f);
+			const float Len = Rng.FRandRange(4.0f, 11.0f);
+			const bool bUseA = Rng.FRand() < 0.5f;
+			SpawnStyledMesh(World, CubeMesh, bUseA ? MatAccentA : MatAccentB, FVector(X, Y, Z), FVector(Len, 0.12f, 0.10f), bUseA ? AccentA : AccentB, false);
+		}
+
+		// Glowing overhead neon gantry arches spanning the highway for strong sense of speed
 		for (float ArchX = 450.0f; ArchX < Config.TrackLength - 200.0f; ArchX += 1050.0f)
 		{
-			const FLinearColor ArchColor = (static_cast<int32>(ArchX / 1050.0f) % 2 == 0) ? AccentA : AccentB;
-			SpawnColoredMesh(World, CubeMesh, FVector(ArchX, -760.0f, 260.0f), FVector(0.32f, 0.32f, 5.8f), ArchColor, false);
-			SpawnColoredMesh(World, CubeMesh, FVector(ArchX, 760.0f, 260.0f), FVector(0.32f, 0.32f, 5.8f), ArchColor, false);
-			SpawnColoredMesh(World, CubeMesh, FVector(ArchX, 0.0f, 545.0f), FVector(0.32f, 15.6f, 0.32f), ArchColor, false);
+			const bool bEven = (static_cast<int32>(ArchX / 1050.0f) % 2 == 0);
+			UMaterialInterface* ArchMat = bEven ? MatAccentA : MatAccentB;
+			const FLinearColor ArchCol = bEven ? AccentA : AccentB;
+			SpawnStyledMesh(World, CubeMesh, ArchMat, FVector(ArchX, -760.0f, 260.0f), FVector(0.32f, 0.32f, 5.8f), ArchCol, false);
+			SpawnStyledMesh(World, CubeMesh, ArchMat, FVector(ArchX, 760.0f, 260.0f), FVector(0.32f, 0.32f, 5.8f), ArchCol, false);
+			SpawnStyledMesh(World, CubeMesh, ArchMat, FVector(ArchX, 0.0f, 545.0f), FVector(0.32f, 15.6f, 0.32f), ArchCol, false);
 		}
 	}
 }
@@ -288,21 +336,36 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	UStaticMesh* SphereMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere"));
 
+	UMaterialInterface* MatCyan = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/Synthwave/M_Synth_NeonCyan.M_Synth_NeonCyan"));
+	UMaterialInterface* MatMagenta = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/Synthwave/M_Synth_NeonMagenta.M_Synth_NeonMagenta"));
+	UMaterialInterface* MatViolet = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/Synthwave/M_Synth_NeonViolet.M_Synth_NeonViolet"));
+	UMaterialInterface* MatGold = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/Synthwave/M_Synth_NeonGold.M_Synth_NeonGold"));
+	UMaterialInterface* MatGreen = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/Synthwave/M_Synth_NeonGreen.M_Synth_NeonGreen"));
+	UMaterialInterface* MatGrid = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/Synthwave/M_Synth_NeonGrid.M_Synth_NeonGrid"));
+	UMaterialInterface* MatSkyscraper = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/Synthwave/M_Synth_Skyscraper.M_Synth_Skyscraper"));
+	UMaterialInterface* MatCloudSea = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/Synthwave/M_Synth_CloudSea.M_Synth_CloudSea"));
+	UMaterialInterface* MatSun = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/Synthwave/M_Synth_Sun.M_Synth_Sun"));
+
 	const FLinearColor Palettes[][2] = {
-		{ FLinearColor(0.05f, 0.85f, 1.0f, 1.0f), FLinearColor(1.0f, 0.14f, 0.54f, 1.0f) },
-		{ FLinearColor(0.55f, 0.25f, 1.0f, 1.0f), FLinearColor(1.0f, 0.65f, 0.10f, 1.0f) },
-		{ FLinearColor(0.10f, 1.0f, 0.55f, 1.0f), FLinearColor(1.0f, 0.22f, 0.35f, 1.0f) },
-		{ FLinearColor(0.20f, 0.58f, 1.0f, 1.0f), FLinearColor(1.0f, 0.85f, 0.15f, 1.0f) },
+		{ FLinearColor(0.05f, 0.90f, 1.0f, 1.0f), FLinearColor(1.0f, 0.12f, 0.56f, 1.0f) },
+		{ FLinearColor(0.62f, 0.25f, 1.0f, 1.0f), FLinearColor(1.0f, 0.72f, 0.10f, 1.0f) },
+		{ FLinearColor(0.10f, 1.0f, 0.48f, 1.0f), FLinearColor(1.0f, 0.18f, 0.45f, 1.0f) },
+		{ FLinearColor(0.05f, 0.90f, 1.0f, 1.0f), FLinearColor(1.0f, 0.80f, 0.10f, 1.0f) },
+	};
+	UMaterialInterface* MatPairs[][2] = {
+		{ MatCyan, MatMagenta },
+		{ MatViolet, MatGold },
+		{ MatGreen, MatMagenta },
+		{ MatCyan, MatGold },
 	};
 	const int32 PaletteIdx = (Config.LevelNumber - 1) % 4;
 	const FLinearColor AccentA = Palettes[PaletteIdx][0];
 	const FLinearColor AccentB = Palettes[PaletteIdx][1];
-	const FLinearColor FloorColor(0.10f, 0.13f, 0.22f, 1.0f);
+	UMaterialInterface* MatAccentA = MatPairs[PaletteIdx][0];
+	UMaterialInterface* MatAccentB = MatPairs[PaletteIdx][1];
 
-	// Full atmospheric sky + dusk sun + skyline city + arches (replaces the black void!)
-	SpawnEnvironmentBackdrop(World, CubeMesh, SphereMesh, Config, Rng, AccentA, AccentB);
+	SpawnEnvironmentBackdrop(World, CubeMesh, SphereMesh, Config, Rng, AccentA, AccentB, MatAccentA, MatAccentB, MatSkyscraper, MatCloudSea, MatSun);
 
-	// Track segments with optional jump gaps (starting Level 2+)
 	const float SegmentCount = static_cast<float>(Config.GapCount + 1);
 	const float GapSize = (Config.GapCount > 0) ? FMath::Clamp(210.0f + Config.LevelNumber * 18.0f, 210.0f, 340.0f) : 0.0f;
 	const float TotalGapLen = Config.GapCount * GapSize;
@@ -310,31 +373,31 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 	const float SegLen = PlayableLen / SegmentCount;
 	const float TrackWidth = FMath::Clamp(1200.0f - (Config.LevelNumber - 1) * 55.0f, 820.0f, 1200.0f);
 
-	// Start pad
-	SpawnColoredMesh(World, CubeMesh, FVector(-140.0f, 0.0f, -25.0f), FVector(5.2f, TrackWidth / 100.0f + 1.0f, 0.5f), FLinearColor(0.11f, 0.16f, 0.28f, 1.0f));
-	SpawnColoredMesh(World, CubeMesh, FVector(-400.0f, 0.0f, 90.0f), FVector(0.35f, TrackWidth / 100.0f + 1.0f, 2.2f), AccentA);
+	// Start pad with glowing grid & neon backdrop wall
+	SpawnStyledMesh(World, CubeMesh, MatGrid, FVector(-140.0f, 0.0f, -25.0f), FVector(5.2f, TrackWidth / 100.0f + 1.0f, 0.5f), FLinearColor(0.11f, 0.16f, 0.28f, 1.0f));
+	SpawnStyledMesh(World, CubeMesh, MatAccentA, FVector(-400.0f, 0.0f, 90.0f), FVector(0.35f, TrackWidth / 100.0f + 1.0f, 2.2f), AccentA);
 	Summary.StartSpawnLocation = FVector(-120.0f, 0.0f, 110.0f);
 
 	float CursorX = 120.0f;
 	for (int32 s = 0; s <= Config.GapCount; ++s)
 	{
 		const float SegCenterX = CursorX + SegLen * 0.5f;
-		SpawnColoredMesh(World, CubeMesh, FVector(SegCenterX, 0.0f, -25.0f), FVector(SegLen / 100.0f, TrackWidth / 100.0f, 0.5f), FloorColor);
-		SpawnColoredMesh(World, CubeMesh, FVector(SegCenterX, -TrackWidth * 0.5f - 15.0f, 40.0f), FVector(SegLen / 100.0f, 0.25f, 0.8f), AccentA);
-		SpawnColoredMesh(World, CubeMesh, FVector(SegCenterX, TrackWidth * 0.5f + 15.0f, 40.0f), FVector(SegLen / 100.0f, 0.25f, 0.8f), AccentA);
+		SpawnStyledMesh(World, CubeMesh, MatGrid, FVector(SegCenterX, 0.0f, -25.0f), FVector(SegLen / 100.0f, TrackWidth / 100.0f, 0.5f), FLinearColor(0.10f, 0.13f, 0.22f, 1.0f));
+		SpawnStyledMesh(World, CubeMesh, MatAccentA, FVector(SegCenterX, -TrackWidth * 0.5f - 15.0f, 40.0f), FVector(SegLen / 100.0f, 0.25f, 0.8f), AccentA);
+		SpawnStyledMesh(World, CubeMesh, MatAccentA, FVector(SegCenterX, TrackWidth * 0.5f + 15.0f, 40.0f), FVector(SegLen / 100.0f, 0.25f, 0.8f), AccentA);
 
 		if (s < Config.GapCount)
 		{
 			const float EdgeX = CursorX + SegLen - 20.0f;
-			SpawnColoredMesh(World, CubeMesh, FVector(EdgeX, 0.0f, 6.0f), FVector(0.4f, TrackWidth / 100.0f, 0.12f), AccentB);
+			SpawnStyledMesh(World, CubeMesh, MatAccentB, FVector(EdgeX, 0.0f, 6.0f), FVector(0.4f, TrackWidth / 100.0f, 0.12f), AccentB);
 		}
 		CursorX += SegLen + GapSize;
 	}
 
-	// Finish deck + open glowing Exit Door Portal
+	// Finish deck + glowing Exit Door Portal
 	const float FinishDeckX = Config.TrackLength + 340.0f;
-	SpawnColoredMesh(World, CubeMesh, FVector(FinishDeckX, 0.0f, 0.0f), FVector(7.0f, (TrackWidth + 140.0f) / 100.0f, 0.55f), FLinearColor(0.10f, 0.18f, 0.28f, 1.0f));
-	SpawnColoredMesh(World, CubeMesh, FVector(FinishDeckX - 350.0f, 0.0f, 12.0f), FVector(0.5f, (TrackWidth + 140.0f) / 100.0f, 0.14f), FLinearColor(0.12f, 1.0f, 0.45f, 1.0f));
+	SpawnStyledMesh(World, CubeMesh, MatGrid, FVector(FinishDeckX, 0.0f, 0.0f), FVector(7.0f, (TrackWidth + 140.0f) / 100.0f, 0.55f), FLinearColor(0.10f, 0.18f, 0.28f, 1.0f));
+	SpawnStyledMesh(World, CubeMesh, MatGreen, FVector(FinishDeckX - 350.0f, 0.0f, 12.0f), FVector(0.5f, (TrackWidth + 140.0f) / 100.0f, 0.14f), FLinearColor(0.12f, 1.0f, 0.45f, 1.0f));
 
 	Summary.DoorLocation = FVector(FinishDeckX + 120.0f, 0.0f, 220.0f);
 	FActorSpawnParameters DoorParams;
@@ -352,7 +415,7 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 	{
 		if (CoinPos.Z > 150.0f)
 		{
-			SpawnColoredMesh(World, CubeMesh, FVector(CoinPos.X, CoinPos.Y, 95.0f), FVector(2.8f, 2.6f, 0.28f), AccentA);
+			SpawnStyledMesh(World, CubeMesh, MatAccentA, FVector(CoinPos.X, CoinPos.Y, 95.0f), FVector(2.8f, 2.6f, 0.28f), AccentA);
 		}
 		FActorSpawnParameters CoinParams;
 		CoinParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
@@ -363,13 +426,12 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 		}
 	}
 
-	// Moving hazard barriers (horizontal, high overhead bars you can slide/crouch under, vertical, and double!)
 	const float MaxSweepY = FMath::Max(160.0f, TrackWidth * 0.5f - 180.0f);
 	for (int32 i = 0; i < Summary.HazardPositions.Num(); ++i)
 	{
 		FVector Pos = Summary.HazardPositions[i];
 		const bool bVertical = Config.bEnableVerticalHazards && ((i % 3) == 1);
-		const bool bLowGate = (i % 4) == 3; // Overhead beam you can slide/crouch/roll right under!
+		const bool bLowGate = (i % 4) == 3;
 		const float Phase = Rng.FRandRange(0.0f, PI * 2.0f);
 		const float Speed = Config.HazardSpeed * Rng.FRandRange(0.85f, 1.25f);
 
@@ -382,7 +444,6 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 			H->PhaseOffset = Phase;
 			if (bLowGate)
 			{
-				// Wide overhead laser bar floating at Z=150 — standing hits it, crouch/slide/roll clears underneath!
 				H->SetActorLocation(FVector(Pos.X, 0.0f, 152.0f));
 				H->SetActorScale3D(FVector(0.35f, TrackWidth / 100.0f, 0.65f));
 				H->MoveOffset = FVector(0.0f, 0.0f, 0.0f);

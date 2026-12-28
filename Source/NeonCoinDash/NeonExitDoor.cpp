@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NeonCoinDashGameMode.h"
 #include "NeonRunnerCharacter.h"
@@ -15,7 +16,7 @@ ANeonExitDoor::ANeonExitDoor()
 	PrimaryActorTick.bCanEverTick = true;
 
 	TriggerBox = CreateDefaultSubobject<UBoxComponent>(TEXT("TriggerBox"));
-	TriggerBox->SetBoxExtent(FVector(90.0f, 160.0f, 200.0f));
+	TriggerBox->SetBoxExtent(FVector(95.0f, 165.0f, 205.0f));
 	TriggerBox->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
 	TriggerBox->SetGenerateOverlapEvents(true);
 	SetRootComponent(TriggerBox);
@@ -55,9 +56,9 @@ ANeonExitDoor::ANeonExitDoor()
 
 	PortalLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("PortalLight"));
 	PortalLight->SetupAttachment(TriggerBox);
-	PortalLight->SetRelativeLocation(FVector(-120.0f, 0.0f, 80.0f));
-	PortalLight->SetIntensity(24000.0f);
-	PortalLight->SetAttenuationRadius(1500.0f);
+	PortalLight->SetRelativeLocation(FVector(-140.0f, 0.0f, 80.0f));
+	PortalLight->SetIntensity(32000.0f);
+	PortalLight->SetAttenuationRadius(1700.0f);
 }
 
 void ANeonExitDoor::BeginPlay()
@@ -73,8 +74,8 @@ void ANeonExitDoor::Tick(float DeltaSeconds)
 	PulseTime += DeltaSeconds;
 	if (PortalLight)
 	{
-		const float BaseIntensity = bDoorOpen ? 36000.0f : 12000.0f;
-		const float Pulse = bDoorOpen ? 10000.0f * FMath::Sin(PulseTime * 5.0f) : 2500.0f * FMath::Sin(PulseTime * 2.0f);
+		const float BaseIntensity = bDoorOpen ? 40000.0f : 12000.0f;
+		const float Pulse = bDoorOpen ? 12000.0f * FMath::Sin(PulseTime * 5.0f) : 2500.0f * FMath::Sin(PulseTime * 2.0f);
 		PortalLight->SetIntensity(BaseIntensity + Pulse);
 	}
 }
@@ -91,27 +92,28 @@ void ANeonExitDoor::SetDoorOpen(bool bOpen)
 
 void ANeonExitDoor::ApplyDoorVisuals()
 {
-	const FLinearColor PortalColor = bDoorOpen
-		? FLinearColor(0.12f, 1.0f, 0.45f, 1.0f)
-		: FLinearColor(1.0f, 0.25f, 0.1f, 1.0f);
-	const FLinearColor FrameColor = bDoorOpen
-		? FLinearColor(0.1f, 0.95f, 1.0f, 1.0f)
-		: FLinearColor(0.35f, 0.38f, 0.45f, 1.0f);
+	const TCHAR* PortalPath = bDoorOpen
+		? TEXT("/Game/Materials/Synthwave/M_Synth_NeonGreen.M_Synth_NeonGreen")
+		: TEXT("/Game/Materials/Synthwave/M_Synth_NeonMagenta.M_Synth_NeonMagenta");
+	const TCHAR* FramePath = TEXT("/Game/Materials/Synthwave/M_Synth_NeonCyan.M_Synth_NeonCyan");
 
-	if (UMaterialInstanceDynamic* Mat = PortalPanel->CreateDynamicMaterialInstance(0))
+	if (UMaterialInterface* PMat = LoadObject<UMaterialInterface>(nullptr, PortalPath))
 	{
-		Mat->SetVectorParameterValue(TEXT("Color"), PortalColor);
+		PortalPanel->SetMaterial(0, PMat);
 	}
-	for (UStaticMeshComponent* Frame : { FrameLeft.Get(), FrameRight.Get(), FrameTop.Get() })
+	if (UMaterialInterface* FMat = LoadObject<UMaterialInterface>(nullptr, FramePath))
 	{
-		if (UMaterialInstanceDynamic* FMat = Frame->CreateDynamicMaterialInstance(0))
+		for (UStaticMeshComponent* Frame : { FrameLeft.Get(), FrameRight.Get(), FrameTop.Get() })
 		{
-			FMat->SetVectorParameterValue(TEXT("Color"), FrameColor);
+			Frame->SetMaterial(0, FMat);
 		}
 	}
+
 	if (PortalLight)
 	{
-		PortalLight->SetLightColor(PortalColor);
+		PortalLight->SetLightColor(bDoorOpen
+			? FLinearColor(0.12f, 1.0f, 0.45f, 1.0f)
+			: FLinearColor(1.0f, 0.2f, 0.35f, 1.0f));
 	}
 }
 

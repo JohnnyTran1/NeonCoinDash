@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NeonCoinDashGameMode.h"
 #include "UObject/ConstructorHelpers.h"
@@ -23,7 +24,7 @@ ANeonCoinPickup::ANeonCoinPickup()
 	CoinMesh->SetupAttachment(CollisionSphere);
 	CoinMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	CoinMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 90.0f));
-	CoinMesh->SetRelativeScale3D(FVector(0.75f, 0.75f, 0.14f));
+	CoinMesh->SetRelativeScale3D(FVector(0.82f, 0.82f, 0.16f));
 
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> CylinderMesh(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
 	if (CylinderMesh.Succeeded())
@@ -38,7 +39,11 @@ void ANeonCoinPickup::BeginPlay()
 	BaseLocation = GetActorLocation();
 	CollisionSphere->OnComponentBeginOverlap.AddDynamic(this, &ANeonCoinPickup::HandleOverlapBegin);
 
-	if (UMaterialInstanceDynamic* Mat = CoinMesh->CreateDynamicMaterialInstance(0))
+	if (UMaterialInterface* GoldMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/Synthwave/M_Synth_NeonGold.M_Synth_NeonGold")))
+	{
+		CoinMesh->SetMaterial(0, GoldMat);
+	}
+	else if (UMaterialInstanceDynamic* Mat = CoinMesh->CreateDynamicMaterialInstance(0))
 	{
 		Mat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.78f, 0.05f, 1.0f));
 	}

@@ -3,6 +3,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
+#include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "NeonCoinDashGameMode.h"
 #include "NeonRunnerCharacter.h"
@@ -31,7 +32,11 @@ void ANeonHazardBarrier::BeginPlay()
 	BaseLocation = GetActorLocation();
 	BarrierMesh->OnComponentBeginOverlap.AddDynamic(this, &ANeonHazardBarrier::HandleOverlapBegin);
 
-	if (UMaterialInstanceDynamic* Mat = BarrierMesh->CreateDynamicMaterialInstance(0))
+	if (UMaterialInterface* NeonMat = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Materials/Synthwave/M_Synth_NeonMagenta.M_Synth_NeonMagenta")))
+	{
+		BarrierMesh->SetMaterial(0, NeonMat);
+	}
+	else if (UMaterialInstanceDynamic* Mat = BarrierMesh->CreateDynamicMaterialInstance(0))
 	{
 		Mat->SetVectorParameterValue(TEXT("Color"), FLinearColor(1.0f, 0.08f, 0.35f, 1.0f));
 	}

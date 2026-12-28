@@ -3,9 +3,11 @@
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
 #include "NeonCoinDashGameInstance.h"
+#include "NeonPowerUp.h"
 #include "NeonCoinDashGameMode.generated.h"
 
 class ANeonExitDoor;
+class ANeonStormWall;
 
 UENUM(BlueprintType)
 enum class ENeonMatchState : uint8
@@ -34,6 +36,18 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
 	void ApplyHazardPenalty(float PenaltySeconds = 3.0f);
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash|PowerUps")
+	void ActivatePowerUp(ENeonPowerUpType Type, float DurationSeconds = 7.0f);
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash|PowerUps")
+	bool TryConsumeShield();
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
+	void NotifyCheckpointReached(float CheckpointX);
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash|Audio")
+	void PlaySynthSfx(FName Key);
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
 	void ResetMatch();
@@ -78,6 +92,36 @@ public:
 	int32 GetTotalScore() const { return TotalScoreBeforeLevel + Score; }
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	int32 GetBestScore() const;
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	float GetBestTimeForCurrentLevel() const;
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	int32 GetComboMultiplier() const { return ComboMultiplier; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	float GetComboTimeRemaining() const { return ComboTimeRemaining; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash|PowerUps")
+	int32 GetShieldCharges() const { return ShieldCharges; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash|PowerUps")
+	bool IsMagnetActive() const { return MagnetTimeRemaining > 0.0f; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash|PowerUps")
+	float GetMagnetTimeRemaining() const { return MagnetTimeRemaining; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash|PowerUps")
+	bool IsSlowMoActive() const { return SlowMoTimeRemaining > 0.0f; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash|PowerUps")
+	float GetSlowMoTimeRemaining() const { return SlowMoTimeRemaining; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	FString GetToastMessage() const { return ToastTimeRemaining > 0.0f ? ToastMessage : FString(); }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
 	int32 GetCurrentLevel() const { return CurrentLevel; }
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
@@ -113,8 +157,15 @@ public:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "NeonCoinDash|Rules", meta = (ClampMin = "1.0"))
 	float MatchDurationSeconds = 60.0f;
 
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "NeonCoinDash|Rules")
+	float ComboWindowSeconds = 3.5f;
+
+	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "NeonCoinDash|Rules")
+	int32 MaxComboMultiplier = 5;
+
 private:
 	void ApplyInputModeForPauseState();
+	void ShowToast(const FString& Message, float Duration = 1.6f);
 
 	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
 	int32 CurrentLevel = 1;
@@ -132,7 +183,25 @@ private:
 	int32 CoinsCollected = 0;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	int32 ComboMultiplier = 1;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	float ComboTimeRemaining = 0.0f;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	int32 ShieldCharges = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	float MagnetTimeRemaining = 0.0f;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	float SlowMoTimeRemaining = 0.0f;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
 	float TimeRemaining = 60.0f;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	float ElapsedRunSeconds = 0.0f;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
 	bool bDoorUnlocked = true;
@@ -149,5 +218,10 @@ private:
 	UPROPERTY()
 	TObjectPtr<ANeonExitDoor> ActiveExitDoor;
 
+	UPROPERTY()
+	TObjectPtr<ANeonStormWall> ActiveStormWall;
+
+	FString ToastMessage;
+	float ToastTimeRemaining = 0.0f;
 	FNeonVisualSettings FallbackSettings;
 };

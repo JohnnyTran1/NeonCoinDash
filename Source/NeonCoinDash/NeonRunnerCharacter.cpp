@@ -110,6 +110,18 @@ void ANeonRunnerCharacter::SetSpawnPoint(const FVector& Location, const FRotator
 	SpawnTransform = FTransform(Rotation, Location, FVector::OneVector);
 }
 
+void ANeonRunnerCharacter::TriggerBoost(const FVector& Direction, float BoostSpeed, float UpwardKick)
+{
+	const FVector Dir = Direction.IsNearlyZero() ? GetActorForwardVector().GetSafeNormal2D() : Direction.GetSafeNormal2D();
+	BoostTimeRemaining = 0.75f;
+	LaunchCharacter(Dir * BoostSpeed + FVector(0.0f, 0.0f, UpwardKick), true, false);
+}
+
+void ANeonRunnerCharacter::GrantBriefInvulnerability(float Seconds)
+{
+	HitCooldownRemaining = FMath::Max(HitCooldownRemaining, Seconds);
+}
+
 void ANeonRunnerCharacter::StartSlide(const FVector& Direction)
 {
 	if (SlideCooldownRemaining > 0.0f || CurrentStance == ENeonRunnerStance::Sliding || CurrentStance == ENeonRunnerStance::DodgeRolling)
@@ -281,6 +293,18 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 	{
 		HitCooldownRemaining = FMath::Max(0.0f, HitCooldownRemaining - DeltaSeconds);
 	}
+	if (BoostTimeRemaining > 0.0f)
+	{
+		BoostTimeRemaining = FMath::Max(0.0f, BoostTimeRemaining - DeltaSeconds);
+	}
+
+	// Dynamic FOV kick when boosting, dashing, rolling, or sliding!
+	const bool bFastAction = (BoostTimeRemaining > 0.0f)
+		|| (CurrentStance == ENeonRunnerStance::Sliding)
+		|| (CurrentStance == ENeonRunnerStance::DodgeRolling)
+		|| (DashComponent && DashComponent->IsDashing());
+	const float TargetFOV = bFastAction ? 105.0f : 90.0f;
+	FollowCamera->SetFieldOfView(FMath::FInterpTo(FollowCamera->FieldOfView, TargetFOV, DeltaSeconds, 9.0f));
 
 	if (GetActorLocation().Z < FallRespawnZ)
 	{
@@ -386,6 +410,10 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 		{
 			CurrentStance = ENeonRunnerStance::Standing;
 			SlideTimeRemaining = 0.0f;
+		}
+		if (GetCharacterMovement()->IsMovingOnGround())
+		{
+			GameMode->PlaySynthSfx(TEXT("Jump"));
 		}
 		Jump();
 	}

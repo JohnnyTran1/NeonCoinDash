@@ -6,6 +6,7 @@
 namespace
 {
 	const TCHAR* SettingsSection = TEXT("/Script/NeonCoinDash.NeonCoinDashSettings");
+	const TCHAR* LeaderboardSection = TEXT("/Script/NeonCoinDash.NeonCoinDashLeaderboard");
 }
 
 void FNeonVisualSettings::Clamp()
@@ -29,11 +30,52 @@ void UNeonCoinDashGameInstance::StartNewRun()
 	GenerateNextSeed();
 }
 
-void UNeonCoinDashGameInstance::AdvanceToNextLevel(int32 LevelScore)
+void UNeonCoinDashGameInstance::AdvanceToNextLevel(int32 LevelScore, float ClearSeconds)
 {
 	TotalScore += FMath::Max(0, LevelScore);
+	RecordRunResult(CurrentLevel, TotalScore, ClearSeconds);
 	++CurrentLevel;
+	HighestLevelReached = FMath::Max(HighestLevelReached, CurrentLevel);
 	GenerateNextSeed();
+}
+
+void UNeonCoinDashGameInstance::RecordRunResult(int32 LevelNumber, int32 RunTotalScore, float ClearSeconds)
+{
+	if (RunTotalScore > BestTotalScore)
+	{
+		BestTotalScore = RunTotalScore;
+	}
+	HighestLevelReached = FMath::Max(HighestLevelReached, LevelNumber);
+
+	if (ClearSeconds > 0.0f)
+	{
+		float* Existing = BestLevelTimes.Find(LevelNumber);
+		if (!Existing || ClearSeconds < *Existing)
+		{
+			BestLevelTimes.Add(LevelNumber, ClearSeconds);
+		}
+	}
+
+	if (GConfig)
+	{
+		GConfig->SetInt(LeaderboardSection, TEXT("BestTotalScore"), BestTotalScore, GGameUserSettingsIni);
+		GConfig->SetInt(LeaderboardSection, TEXT("HighestLevelReached"), HighestLevelReached, GGameUserSettingsIni);
+		if (ClearSeconds > 0.0f)
+		{
+			const FString Key = FString::Printf(TEXT("BestTime_L%d"), LevelNumber);
+			GConfig->SetFloat(LeaderboardSection, *Key, BestLevelTimes[LevelNumber], GGameUserSettingsIni);
+		}
+		GConfig->Flush(false, GGameUserSettingsIni);
+	}
+}
+
+float UNeonCoinDashGameInstance::GetBestTimeForLevel(int32 LevelNumber) const
+{
+	if (const float* Found = BestLevelTimes.Find(LevelNumber))
+	{
+		return *Found;
+	}
+	return 0.0f;
 }
 
 int32 UNeonCoinDashGameInstance::GenerateNextSeed()
@@ -57,6 +99,18 @@ void UNeonCoinDashGameInstance::LoadSettings()
 		GConfig->GetFloat(SettingsSection, TEXT("BloomIntensity"), VisualSettings.BloomIntensity, GGameUserSettingsIni);
 		GConfig->GetFloat(SettingsSection, TEXT("ReflectionGlare"), VisualSettings.ReflectionGlare, GGameUserSettingsIni);
 		GConfig->GetFloat(SettingsSection, TEXT("MouseSensitivity"), VisualSettings.MouseSensitivity, GGameUserSettingsIni);
+
+		GConfig->GetInt(LeaderboardSection, TEXT("BestTotalScore"), BestTotalScore, GGameUserSettingsIni);
+		GConfig->GetInt(LeaderboardSection, TEXT("HighestLevelReached"), HighestLevelReached, GGameUserSettingsIni);
+		for (int32 L = 1; L <= 20; ++L)
+		{
+			float T = 0.0f;
+			const FString Key = FString::Printf(TEXT("BestTime_L%d"), L);
+			if (GConfig->GetFloat(LeaderboardSection, *Key, T, GGameUserSettingsIni) && T > 0.0f)
+			{
+				BestLevelTimes.Add(L, T);
+			}
+		}
 	}
 	VisualSettings.Clamp();
 }

@@ -13,6 +13,8 @@
 #include "NeonExitDoor.h"
 #include "NeonLevelGenerator.h"
 #include "NeonRunnerCharacter.h"
+#include "NeonStormWall.h"
+#include "Sound/SoundBase.h"
 
 ANeonCoinDashGameMode::ANeonCoinDashGameMode()
 {
@@ -47,6 +49,7 @@ void ANeonCoinDashGameMode::BeginPlay()
 
 	const FNeonGeneratedLevelSummary Summary = FNeonLevelGenerator::GenerateWorld(GetWorld(), Config, CurrentSeed);
 	ActiveExitDoor = Summary.ExitDoor;
+	ActiveStormWall = Summary.StormWall;
 	if (ActiveExitDoor)
 	{
 		ActiveExitDoor->SetDoorOpen(true);
@@ -56,6 +59,7 @@ void ANeonCoinDashGameMode::BeginPlay()
 		TargetCoins = Summary.CoinsSpawned;
 	}
 
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
 	ApplyVisualSettingsToWorld();
 
 	if (APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0))
@@ -79,10 +83,46 @@ void ANeonCoinDashGameMode::BeginPlay()
 void ANeonCoinDashGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (!bIsPaused)
+	if (bIsPaused)
 	{
-		AdvanceMatchTimer(DeltaSeconds);
+		return;
 	}
+
+	const float UnscaledDelta = FMath::Max(0.0f, DeltaSeconds / FMath::Max(0.1f, UGameplayStatics::GetGlobalTimeDilation(this)));
+	if (MatchState == ENeonMatchState::Playing)
+	{
+		ElapsedRunSeconds += UnscaledDelta;
+	}
+
+	if (ComboTimeRemaining > 0.0f)
+	{
+		ComboTimeRemaining = FMath::Max(0.0f, ComboTimeRemaining - UnscaledDelta);
+		if (ComboTimeRemaining <= 0.0f)
+		{
+			ComboMultiplier = 1;
+		}
+	}
+
+	if (MagnetTimeRemaining > 0.0f)
+	{
+		MagnetTimeRemaining = FMath::Max(0.0f, MagnetTimeRemaining - UnscaledDelta);
+	}
+
+	if (SlowMoTimeRemaining > 0.0f)
+	{
+		SlowMoTimeRemaining = FMath::Max(0.0f, SlowMoTimeRemaining - UnscaledDelta);
+		if (SlowMoTimeRemaining <= 0.0f)
+		{
+			UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
+		}
+	}
+
+	if (ToastTimeRemaining > 0.0f)
+	{
+		ToastTimeRemaining = FMath::Max(0.0f, ToastTimeRemaining - UnscaledDelta);
+	}
+
+	AdvanceMatchTimer(DeltaSeconds);
 }
 
 void ANeonCoinDashGameMode::AddCoinScore(int32 Points)
@@ -92,14 +132,102 @@ void ANeonCoinDashGameMode::AddCoinScore(int32 Points)
 		return;
 	}
 
-	Score += Points;
+	// Combo climbs on consecutive coin pickups within ComboWindowSeconds
+	if (ComboTimeRemaining > 0.0f)
+	{
+		ComboMultiplier = FMath::Min(MaxComboMultiplier, ComboMultiplier + 1);
+	}
+	else
+	{
+		ComboMultiplier = 1;
+	}
+	ComboTimeRemaining = ComboWindowSeconds;
+
+	Score += Points * ComboMultiplier;
 	++CoinsCollected;
+	PlaySynthSfx(TEXT("Coin"));
 
 	if (!bAllCoinsBonusAwarded && CoinsCollected >= TargetCoins)
 	{
 		bAllCoinsBonusAwarded = true;
 		Score += AllCoinsBonusPoints;
+		ShowToast(FString::Printf(TEXT("ALL COINS BONUS! +%d"), AllCoinsBonusPoints), 2.2f);
+		PlaySynthSfx(TEXT("PowerUp"));
 	}
+}
+
+void ANeonCoinDashGameMode::ActivatePowerUp(ENeonPowerUpType Type, float DurationSeconds)
+{
+	PlaySynthSfx(TEXT("PowerUp"));
+	switch (Type)
+	{
+	case ENeonPowerUpType::Shield:
+		ShieldCharges = FMath::Min(3, ShieldCharges + 1);
+		ShowToast(TEXT("SHIELD ACTIVE! (Blocks 1 Hit)"), 1.8f);
+		break;
+	case ENeonPowerUpType::Magnet:
+		MagnetTimeRemaining = FMath::Max(MagnetTimeRemaining, DurationSeconds);
+		ShowToast(TEXT("COIN MAGNET ACTIVE!"), 1.8f);
+		break;
+	case ENeonPowerUpType::SlowMo:
+		SlowMoTimeRemaining = FMath::Max(SlowMoTimeRemaining, FMath::Min(DurationSeconds, 5.5f));
+		UGameplayStatics::SetGlobalTimeDilation(this, 0.55f);
+		ShowToast(TEXT("SLOW-MO ACTIVE!"), 1.8f);
+		break;
+	}
+}
+
+bool ANeonCoinDashGameMode::TryConsumeShield()
+{
+	if (ShieldCharges > 0)
+	{
+		--ShieldCharges;
+		ShowToast(TEXT("SHIELD BLOCKED HIT!"), 1.4f);
+		PlaySynthSfx(TEXT("Checkpoint"));
+		return true;
+	}
+	return false;
+}
+
+void ANeonCoinDashGameMode::NotifyCheckpointReached(float CheckpointX)
+{
+	ShowToast(TEXT("CHECKPOINT SAVED!"), 1.5f);
+	PlaySynthSfx(TEXT("Checkpoint"));
+	if (ActiveStormWall)
+	{
+		ActiveStormWall->PushBackBehind(CheckpointX);
+	}
+}
+
+void ANeonCoinDashGameMode::PlaySynthSfx(FName Key)
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+	const TCHAR* AssetPath = nullptr;
+	if (Key == TEXT("Coin"))            { AssetPath = TEXT("/Game/Audio/SFX_Coin.SFX_Coin"); }
+	else if (Key == TEXT("PowerUp"))    { AssetPath = TEXT("/Game/Audio/SFX_PowerUp.SFX_PowerUp"); }
+	else if (Key == TEXT("Checkpoint")) { AssetPath = TEXT("/Game/Audio/SFX_Checkpoint.SFX_Checkpoint"); }
+	else if (Key == TEXT("Boost"))      { AssetPath = TEXT("/Game/Audio/SFX_Boost.SFX_Boost"); }
+	else if (Key == TEXT("Jump"))       { AssetPath = TEXT("/Game/Audio/SFX_Jump.SFX_Jump"); }
+	else if (Key == TEXT("Hit"))        { AssetPath = TEXT("/Game/Audio/SFX_Hit.SFX_Hit"); }
+	else if (Key == TEXT("Win"))        { AssetPath = TEXT("/Game/Audio/SFX_Win.SFX_Win"); }
+
+	if (AssetPath)
+	{
+		if (USoundBase* Sound = LoadObject<USoundBase>(nullptr, AssetPath))
+		{
+			UGameplayStatics::PlaySound2D(World, Sound, 0.7f);
+		}
+	}
+}
+
+void ANeonCoinDashGameMode::ShowToast(const FString& Message, float Duration)
+{
+	ToastMessage = Message;
+	ToastTimeRemaining = Duration;
 }
 
 void ANeonCoinDashGameMode::AdvanceMatchTimer(float DeltaSeconds)
@@ -122,7 +250,7 @@ void ANeonCoinDashGameMode::ApplyHazardPenalty(float PenaltySeconds)
 	{
 		return;
 	}
-
+	PlaySynthSfx(TEXT("Hit"));
 	AdvanceMatchTimer(PenaltySeconds);
 }
 
@@ -130,6 +258,13 @@ void ANeonCoinDashGameMode::ResetMatch()
 {
 	Score = 0;
 	CoinsCollected = 0;
+	ComboMultiplier = 1;
+	ComboTimeRemaining = 0.0f;
+	ShieldCharges = 0;
+	MagnetTimeRemaining = 0.0f;
+	SlowMoTimeRemaining = 0.0f;
+	ElapsedRunSeconds = 0.0f;
+	ToastTimeRemaining = 0.0f;
 	TimeRemaining = MatchDurationSeconds;
 	bDoorUnlocked = true;
 	bAllCoinsBonusAwarded = false;
@@ -142,6 +277,7 @@ void ANeonCoinDashGameMode::ResetMatch()
 
 void ANeonCoinDashGameMode::RestartLevel()
 {
+	UGameplayStatics::SetGlobalTimeDilation(this, 1.0f);
 	SetPaused(false);
 	if (UWorld* World = GetWorld())
 	{
@@ -166,11 +302,30 @@ void ANeonCoinDashGameMode::CompleteLevelAndAdvance()
 		return;
 	}
 	MatchState = ENeonMatchState::Won;
+	PlaySynthSfx(TEXT("Win"));
 	if (UNeonCoinDashGameInstance* GI = GetGameInstance<UNeonCoinDashGameInstance>())
 	{
-		GI->AdvanceToNextLevel(Score);
+		GI->AdvanceToNextLevel(Score, ElapsedRunSeconds);
 	}
 	RestartLevel();
+}
+
+int32 ANeonCoinDashGameMode::GetBestScore() const
+{
+	if (const UNeonCoinDashGameInstance* GI = GetGameInstance<UNeonCoinDashGameInstance>())
+	{
+		return FMath::Max(GI->GetBestScore(), GetTotalScore());
+	}
+	return GetTotalScore();
+}
+
+float ANeonCoinDashGameMode::GetBestTimeForCurrentLevel() const
+{
+	if (const UNeonCoinDashGameInstance* GI = GetGameInstance<UNeonCoinDashGameInstance>())
+	{
+		return GI->GetBestTimeForLevel(CurrentLevel);
+	}
+	return 0.0f;
 }
 
 void ANeonCoinDashGameMode::TogglePause()
@@ -200,22 +355,10 @@ void ANeonCoinDashGameMode::AdjustVisualSetting(FName SettingName, float Delta)
 		? GetGameInstance<UNeonCoinDashGameInstance>()->VisualSettings
 		: FallbackSettings;
 
-	if (SettingName == TEXT("Brightness"))
-	{
-		Target.Brightness += Delta;
-	}
-	else if (SettingName == TEXT("Bloom"))
-	{
-		Target.BloomIntensity += Delta;
-	}
-	else if (SettingName == TEXT("Reflections"))
-	{
-		Target.ReflectionGlare += Delta;
-	}
-	else if (SettingName == TEXT("Sensitivity"))
-	{
-		Target.MouseSensitivity += Delta;
-	}
+	if (SettingName == TEXT("Brightness"))       { Target.Brightness += Delta; }
+	else if (SettingName == TEXT("Bloom"))       { Target.BloomIntensity += Delta; }
+	else if (SettingName == TEXT("Reflections")) { Target.ReflectionGlare += Delta; }
+	else if (SettingName == TEXT("Sensitivity")) { Target.MouseSensitivity += Delta; }
 	Target.Clamp();
 
 	if (UNeonCoinDashGameInstance* GI = GetGameInstance<UNeonCoinDashGameInstance>())
@@ -250,16 +393,11 @@ void ANeonCoinDashGameMode::ApplyVisualSettingsToWorld()
 	for (TActorIterator<APostProcessVolume> It(World); It; ++It)
 	{
 		APostProcessVolume* PPV = *It;
-		if (!PPV || !PPV->bUnbound)
-		{
-			continue;
-		}
+		if (!PPV || !PPV->bUnbound) { continue; }
 		FPostProcessSettings& P = PPV->Settings;
 
-		// Soft, eye-friendly brightness gain + exposure clamp
 		P.bOverride_ColorGain = true;
 		P.ColorGain = FVector4(S.Brightness, S.Brightness, S.Brightness, 1.0f);
-
 		P.bOverride_AutoExposureBias = true;
 		P.AutoExposureBias = FMath::Lerp(-0.7f, 0.3f, (S.Brightness - 0.30f) / 1.10f);
 		P.bOverride_AutoExposureMinBrightness = true;
@@ -267,19 +405,16 @@ void ANeonCoinDashGameMode::ApplyVisualSettingsToWorld()
 		P.bOverride_AutoExposureMaxBrightness = true;
 		P.AutoExposureMaxBrightness = 1.15f;
 
-		// Adjustable bloom / glow (low default prevents blinding halos)
 		P.bOverride_BloomIntensity = true;
 		P.BloomIntensity = S.BloomIntensity;
 		P.bOverride_BloomThreshold = true;
 		P.BloomThreshold = 1.25f;
 
-		// Adjustable reflection glare (SSR + reflection intensity)
 		P.bOverride_ScreenSpaceReflectionIntensity = true;
 		P.ScreenSpaceReflectionIntensity = S.ReflectionGlare * 100.0f;
 		P.bOverride_LumenReflectionQuality = true;
 		P.LumenReflectionQuality = FMath::Clamp(S.ReflectionGlare, 0.1f, 1.0f);
 
-		// Keep colors rich without harsh oversaturation
 		P.bOverride_ColorSaturation = true;
 		P.ColorSaturation = FVector4(1.06f, 1.04f, 1.08f, 1.0f);
 	}

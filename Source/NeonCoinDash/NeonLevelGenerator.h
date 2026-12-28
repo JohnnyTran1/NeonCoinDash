@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 
 class ANeonExitDoor;
+class ANeonStormWall;
 class UWorld;
 
 struct NEONCOINDASH_API FNeonLevelConfig
@@ -17,6 +18,9 @@ struct NEONCOINDASH_API FNeonLevelConfig
 	bool bEnableVerticalHazards = false;
 	bool bEnableDoubleHazards = false;
 	bool bEnableElevatedPaths = false;
+	bool bEnableDrones = false;
+	bool bEnableFallingPlatforms = false;
+	float StormWallSpeed = 175.0f;
 };
 
 struct NEONCOINDASH_API FNeonGeneratedLevelSummary
@@ -29,6 +33,7 @@ struct NEONCOINDASH_API FNeonGeneratedLevelSummary
 	TArray<FVector> CoinPositions;
 	TArray<FVector> HazardPositions;
 	TObjectPtr<ANeonExitDoor> ExitDoor = nullptr;
+	TObjectPtr<ANeonStormWall> StormWall = nullptr;
 };
 
 class NEONCOINDASH_API FNeonLevelGenerator

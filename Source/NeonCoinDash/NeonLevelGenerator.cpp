@@ -17,9 +17,16 @@
 #include "EngineUtils.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "NeonBoostPad.h"
+#include "NeonCheckpoint.h"
 #include "NeonCoinPickup.h"
 #include "NeonExitDoor.h"
+#include "NeonFallingPlatform.h"
 #include "NeonHazardBarrier.h"
+#include "NeonLaserDrone.h"
+#include "NeonMovingPlatform.h"
+#include "NeonPowerUp.h"
+#include "NeonStormWall.h"
 
 namespace
 {
@@ -96,7 +103,6 @@ namespace
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 
-		// Remove old sky/fog/pp volumes so each level cleanly applies its Synthwave theme
 		TArray<AActor*> OldEnv;
 		for (TActorIterator<AActor> It(World); It; ++It)
 		{
@@ -112,7 +118,7 @@ namespace
 			A->Destroy();
 		}
 
-		// Crisp HDR Bloom + Synthwave color tinting via Unbound PostProcessVolume
+		// Eye-friendly default PostProcessVolume (live-adjusted by GameMode::ApplyVisualSettingsToWorld)
 		if (APostProcessVolume* PPV = World->SpawnActor<APostProcessVolume>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
 		{
 			PPV->Tags.Add(GeneratedTag);
@@ -134,7 +140,6 @@ namespace
 			S.AutoExposureMaxBrightness = 1.15f;
 		}
 
-		// Rich violet-indigo twilight atmospheric sky (replaces the black void!)
 		if (ASkyAtmosphere* Atmo = World->SpawnActor<ASkyAtmosphere>(FVector::ZeroVector, FRotator::ZeroRotator, Params))
 		{
 			Atmo->Tags.Add(GeneratedTag);
@@ -145,7 +150,6 @@ namespace
 			}
 		}
 
-		// Low golden-pink sunset directional light shining down the corridor
 		if (ADirectionalLight* Sun = World->SpawnActor<ADirectionalLight>(FVector::ZeroVector, FRotator(-11.0f, 172.0f, 0.0f), Params))
 		{
 			Sun->Tags.Add(GeneratedTag);
@@ -157,7 +161,6 @@ namespace
 			}
 		}
 
-		// Real-time SkyLight bounce so the human runner & rails stay crisp and readable
 		if (ASkyLight* Sky = World->SpawnActor<ASkyLight>(FVector(0.0f, 0.0f, 800.0f), FRotator::ZeroRotator, Params))
 		{
 			Sky->Tags.Add(GeneratedTag);
@@ -166,7 +169,6 @@ namespace
 			Sky->GetLightComponent()->bRealTimeCapture = true;
 		}
 
-		// Glowing magenta-indigo horizon haze
 		if (AExponentialHeightFog* Fog = World->SpawnActor<AExponentialHeightFog>(FVector(0.0f, 0.0f, -650.0f), FRotator::ZeroRotator, Params))
 		{
 			Fog->Tags.Add(GeneratedTag);
@@ -178,27 +180,9 @@ namespace
 			FC->SetStartDistance(900.0f);
 		}
 
-		// Giant striped Synthwave Sunset Disc far behind the Exit Door
-		SpawnStyledMesh(
-			World,
-			SphereMesh,
-			MatSun,
-			FVector(Config.TrackLength + 13500.0f, 0.0f, 2400.0f),
-			FVector(76.0f, 76.0f, 76.0f),
-			FLinearColor(1.0f, 0.50f, 0.22f, 1.0f),
-			false);
+		SpawnStyledMesh(World, SphereMesh, MatSun, FVector(Config.TrackLength + 13500.0f, 0.0f, 2400.0f), FVector(76.0f, 76.0f, 76.0f), FLinearColor(1.0f, 0.50f, 0.22f, 1.0f), false);
+		SpawnStyledMesh(World, CubeMesh, MatCloudSea, FVector(Config.TrackLength * 0.5f, 0.0f, -2400.0f), FVector(460.0f, 460.0f, 1.0f), FLinearColor(0.08f, 0.03f, 0.16f, 1.0f), false);
 
-		// Glowing Outrun perspective grid sea far below the elevated sky-highway
-		SpawnStyledMesh(
-			World,
-			CubeMesh,
-			MatCloudSea,
-			FVector(Config.TrackLength * 0.5f, 0.0f, -2400.0f),
-			FVector(460.0f, 460.0f, 1.0f),
-			FLinearColor(0.08f, 0.03f, 0.16f, 1.0f),
-			false);
-
-		// Sky-City skyscrapers with procedural glowing windows, rooftop crowns, and antennas
 		const float CityEndX = Config.TrackLength + 6000.0f;
 		for (int32 Side = -1; Side <= 1; Side += 2)
 		{
@@ -212,15 +196,10 @@ namespace
 				const float RoofZ = CenterZ + Height * 50.0f;
 
 				SpawnStyledMesh(World, CubeMesh, MatSkyscraper, FVector(X, DistY, CenterZ), FVector(WidthX, WidthY, Height), FLinearColor(0.04f, 0.05f, 0.12f, 1.0f), false);
-
 				const bool bUseA = Rng.FRand() < 0.5f;
 				UMaterialInterface* CrownMat = bUseA ? MatAccentA : MatAccentB;
 				const FLinearColor CrownFallback = bUseA ? AccentA : AccentB;
-
-				// Glowing rooftop crown halo strip
 				SpawnStyledMesh(World, CubeMesh, CrownMat, FVector(X, DistY, RoofZ + 18.0f), FVector(WidthX * 1.05f, WidthY * 1.05f, 0.36f), CrownFallback, false);
-
-				// Vertical corner neon strip + antenna on taller towers
 				if (Height > 30.0f)
 				{
 					SpawnStyledMesh(World, CubeMesh, CrownMat, FVector(X, DistY - Side * WidthY * 50.0f, CenterZ), FVector(0.22f, 0.22f, Height), CrownFallback, false);
@@ -229,8 +208,7 @@ namespace
 			}
 		}
 
-		// Floating static neon speed-trail streaks flanking the skyway
-		for (int32 i = 0; i < 22; ++i)
+		for (int32 i = 0; i < 20; ++i)
 		{
 			const float Side = (i % 2 == 0) ? -1.0f : 1.0f;
 			const float X = Rng.FRandRange(-800.0f, Config.TrackLength + 2000.0f);
@@ -241,7 +219,6 @@ namespace
 			SpawnStyledMesh(World, CubeMesh, bUseA ? MatAccentA : MatAccentB, FVector(X, Y, Z), FVector(Len, 0.12f, 0.10f), bUseA ? AccentA : AccentB, false);
 		}
 
-		// Glowing overhead neon gantry arches spanning the highway for strong sense of speed
 		for (float ArchX = 450.0f; ArchX < Config.TrackLength - 200.0f; ArchX += 1050.0f)
 		{
 			const bool bEven = (static_cast<int32>(ArchX / 1050.0f) % 2 == 0);
@@ -263,11 +240,14 @@ FNeonLevelConfig FNeonLevelGenerator::BuildConfigForLevel(int32 LevelNumber)
 	Config.TargetCoins = FMath::Clamp(6 + Lvl * 2, 6, 24);
 	Config.HazardCount = FMath::Clamp(3 + Lvl * 2, 3, 28);
 	Config.HazardSpeed = FMath::Clamp(1.35f + (Lvl - 1) * 0.25f, 1.35f, 3.8f);
-	Config.TimeLimitSeconds = FMath::Max(32.0f, 52.0f + (Lvl - 1) * 7.0f);
+	Config.TimeLimitSeconds = FMath::Max(36.0f, 58.0f + (Lvl - 1) * 8.0f);
 	Config.GapCount = FMath::Clamp(Lvl - 1, 0, 8);
 	Config.bEnableVerticalHazards = (Lvl >= 2);
 	Config.bEnableDoubleHazards = (Lvl >= 3);
 	Config.bEnableElevatedPaths = (Lvl >= 2);
+	Config.bEnableDrones = (Lvl >= 2);
+	Config.bEnableFallingPlatforms = (Lvl >= 2);
+	Config.StormWallSpeed = FMath::Clamp(145.0f + (Lvl - 1) * 28.0f, 145.0f, 360.0f);
 	return Config;
 }
 
@@ -318,7 +298,12 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 		AActor* Actor = *It;
 		if (!Actor) { continue; }
 		const bool bIsGenerated = Actor->Tags.Contains(GeneratedTag);
-		const bool bIsGameplayObj = Actor->IsA<ANeonCoinPickup>() || Actor->IsA<ANeonHazardBarrier>() || Actor->IsA<ANeonExitDoor>();
+		const bool bIsGameplayObj =
+			Actor->IsA<ANeonCoinPickup>() || Actor->IsA<ANeonHazardBarrier>() ||
+			Actor->IsA<ANeonExitDoor>() || Actor->IsA<ANeonPowerUp>() ||
+			Actor->IsA<ANeonBoostPad>() || Actor->IsA<ANeonCheckpoint>() ||
+			Actor->IsA<ANeonMovingPlatform>() || Actor->IsA<ANeonFallingPlatform>() ||
+			Actor->IsA<ANeonStormWall>() || Actor->IsA<ANeonLaserDrone>();
 		const FString Label = Actor->GetActorNameOrLabel();
 		const bool bIsStaticPlaceholder = Actor->IsA<AStaticMeshActor>() && (
 			Label.Contains(TEXT("Runway")) || Label.Contains(TEXT("Start_Pad")) ||
@@ -375,10 +360,21 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 	const float SegLen = PlayableLen / SegmentCount;
 	const float TrackWidth = FMath::Clamp(1200.0f - (Config.LevelNumber - 1) * 55.0f, 820.0f, 1200.0f);
 
-	// Start pad with glowing grid & neon backdrop wall
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	// Start pad
 	SpawnStyledMesh(World, CubeMesh, MatGrid, FVector(-140.0f, 0.0f, -25.0f), FVector(5.2f, TrackWidth / 100.0f + 1.0f, 0.5f), FLinearColor(0.11f, 0.16f, 0.28f, 1.0f));
 	SpawnStyledMesh(World, CubeMesh, MatAccentA, FVector(-400.0f, 0.0f, 90.0f), FVector(0.35f, TrackWidth / 100.0f + 1.0f, 2.2f), AccentA);
 	Summary.StartSpawnLocation = FVector(-120.0f, 0.0f, 110.0f);
+
+	// 4. Creeping Synthwave Storm-Wall behind the player!
+	Summary.StormWall = World->SpawnActor<ANeonStormWall>(FVector(-920.0f, 0.0f, 220.0f), FRotator::ZeroRotator, SpawnParams);
+	if (Summary.StormWall)
+	{
+		Summary.StormWall->Tags.Add(GeneratedTag);
+		Summary.StormWall->AdvanceSpeed = Config.StormWallSpeed;
+	}
 
 	float CursorX = 120.0f;
 	for (int32 s = 0; s <= Config.GapCount; ++s)
@@ -388,46 +384,121 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 		SpawnStyledMesh(World, CubeMesh, MatAccentA, FVector(SegCenterX, -TrackWidth * 0.5f - 15.0f, 40.0f), FVector(SegLen / 100.0f, 0.25f, 0.8f), AccentA);
 		SpawnStyledMesh(World, CubeMesh, MatAccentA, FVector(SegCenterX, TrackWidth * 0.5f + 15.0f, 40.0f), FVector(SegLen / 100.0f, 0.25f, 0.8f), AccentA);
 
+		// 3. Sliding Moving Platforms / Crumbling Falling Tiles bridging gaps on Level 2+
 		if (s < Config.GapCount)
 		{
 			const float EdgeX = CursorX + SegLen - 20.0f;
 			SpawnStyledMesh(World, CubeMesh, MatAccentB, FVector(EdgeX, 0.0f, 6.0f), FVector(0.4f, TrackWidth / 100.0f, 0.12f), AccentB);
+
+			const float GapCenterX = CursorX + SegLen + GapSize * 0.5f;
+			if (Config.bEnableFallingPlatforms && (s % 2 == 1))
+			{
+				if (ANeonFallingPlatform* FP = World->SpawnActor<ANeonFallingPlatform>(FVector(GapCenterX, 0.0f, -10.0f), FRotator::ZeroRotator, SpawnParams))
+				{
+					FP->Tags.Add(GeneratedTag);
+				}
+			}
+			else if (Config.GapCount > 0)
+			{
+				if (ANeonMovingPlatform* MP = World->SpawnActor<ANeonMovingPlatform>(FVector(GapCenterX, 0.0f, -10.0f), FRotator::ZeroRotator, SpawnParams))
+				{
+					MP->Tags.Add(GeneratedTag);
+					MP->MoveOffset = FVector(0.0f, FMath::Max(160.0f, TrackWidth * 0.28f), 0.0f);
+					MP->MoveSpeed = 1.0f + Config.LevelNumber * 0.15f;
+					MP->PhaseOffset = Rng.FRandRange(0.0f, PI * 2.0f);
+				}
+			}
 		}
 		CursorX += SegLen + GapSize;
 	}
 
-	// Finish deck + glowing Exit Door Portal
+	// 1. Split Lane Upper Sky-Bridge (risk/reward upper route with bonus coins + boost pad!)
+	const float BridgeSide = (Rng.FRand() < 0.5f) ? -1.0f : 1.0f;
+	const float BridgeY = BridgeSide * (TrackWidth * 0.34f);
+	const float BridgeStartX = 950.0f;
+	const float BridgeLen = FMath::Min(1500.0f, Config.TrackLength * 0.38f);
+	const float BridgeCenterX = BridgeStartX + BridgeLen * 0.5f;
+	SpawnStyledMesh(World, CubeMesh, MatAccentA, FVector(BridgeStartX - 180.0f, BridgeY, 55.0f), FVector(2.8f, 2.5f, 0.28f), AccentA); // entry step
+	SpawnStyledMesh(World, CubeMesh, MatGrid, FVector(BridgeCenterX, BridgeY, 150.0f), FVector(BridgeLen / 100.0f, 2.6f, 0.28f), FLinearColor(0.14f, 0.2f, 0.34f, 1.0f));
+	SpawnStyledMesh(World, CubeMesh, MatAccentB, FVector(BridgeCenterX, BridgeY, 165.0f), FVector(BridgeLen / 100.0f, 0.16f, 0.08f), AccentB, false);
+	// Bonus coins on the sky-bridge
+	for (int32 bc = 0; bc < 3; ++bc)
+	{
+		const float CoinX = BridgeStartX + 260.0f + bc * (BridgeLen * 0.32f);
+		if (ANeonCoinPickup* BonusCoin = World->SpawnActor<ANeonCoinPickup>(FVector(CoinX, BridgeY, 240.0f), FRotator::ZeroRotator, SpawnParams))
+		{
+			BonusCoin->Tags.Add(GeneratedTag);
+			++Summary.CoinsSpawned;
+		}
+	}
+	if (ANeonBoostPad* SkyBoost = World->SpawnActor<ANeonBoostPad>(FVector(BridgeStartX + BridgeLen - 160.0f, BridgeY, 174.0f), FRotator::ZeroRotator, SpawnParams))
+	{
+		SkyBoost->Tags.Add(GeneratedTag);
+	}
+
+	// Ground Boost Pads spaced along the main lane
+	for (float BoostX = 680.0f; BoostX < Config.TrackLength - 500.0f; BoostX += 1550.0f)
+	{
+		const float BoostY = Rng.FRandRange(-TrackWidth * 0.26f, TrackWidth * 0.26f);
+		if (ANeonBoostPad* Pad = World->SpawnActor<ANeonBoostPad>(FVector(BoostX, BoostY, 8.0f), FRotator::ZeroRotator, SpawnParams))
+		{
+			Pad->Tags.Add(GeneratedTag);
+		}
+	}
+
+	// 3. Checkpoints every ~1800 units
+	for (float CpX = 1800.0f; CpX < Config.TrackLength - 400.0f; CpX += 1800.0f)
+	{
+		if (ANeonCheckpoint* CP = World->SpawnActor<ANeonCheckpoint>(FVector(CpX, 0.0f, 180.0f), FRotator::ZeroRotator, SpawnParams))
+		{
+			CP->Tags.Add(GeneratedTag);
+		}
+	}
+
+	// Finish deck + open glowing Exit Door Portal
 	const float FinishDeckX = Config.TrackLength + 340.0f;
 	SpawnStyledMesh(World, CubeMesh, MatGrid, FVector(FinishDeckX, 0.0f, 0.0f), FVector(7.0f, (TrackWidth + 140.0f) / 100.0f, 0.55f), FLinearColor(0.10f, 0.18f, 0.28f, 1.0f));
 	SpawnStyledMesh(World, CubeMesh, MatGreen, FVector(FinishDeckX - 350.0f, 0.0f, 12.0f), FVector(0.5f, (TrackWidth + 140.0f) / 100.0f, 0.14f), FLinearColor(0.12f, 1.0f, 0.45f, 1.0f));
 
 	Summary.DoorLocation = FVector(FinishDeckX + 120.0f, 0.0f, 220.0f);
-	FActorSpawnParameters DoorParams;
-	DoorParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-	Summary.ExitDoor = World->SpawnActor<ANeonExitDoor>(Summary.DoorLocation, FRotator::ZeroRotator, DoorParams);
+	Summary.ExitDoor = World->SpawnActor<ANeonExitDoor>(Summary.DoorLocation, FRotator::ZeroRotator, SpawnParams);
 	if (Summary.ExitDoor)
 	{
 		Summary.ExitDoor->Tags.Add(GeneratedTag);
 		Summary.ExitDoor->SetDoorOpen(true);
 	}
 
+	// Randomized main-lane coins
 	BuildLayoutPoints(Config, Seed, Summary.CoinPositions, Summary.HazardPositions);
-
 	for (const FVector& CoinPos : Summary.CoinPositions)
 	{
 		if (CoinPos.Z > 150.0f)
 		{
 			SpawnStyledMesh(World, CubeMesh, MatAccentA, FVector(CoinPos.X, CoinPos.Y, 95.0f), FVector(2.8f, 2.6f, 0.28f), AccentA);
 		}
-		FActorSpawnParameters CoinParams;
-		CoinParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		if (ANeonCoinPickup* Coin = World->SpawnActor<ANeonCoinPickup>(CoinPos, FRotator::ZeroRotator, CoinParams))
+		if (ANeonCoinPickup* Coin = World->SpawnActor<ANeonCoinPickup>(CoinPos, FRotator::ZeroRotator, SpawnParams))
 		{
 			Coin->Tags.Add(GeneratedTag);
 			++Summary.CoinsSpawned;
 		}
 	}
 
+	// 2. Power-Up Orbs (Shield, Magnet, SlowMo) distributed across each level
+	const ENeonPowerUpType Types[] = { ENeonPowerUpType::Shield, ENeonPowerUpType::Magnet, ENeonPowerUpType::SlowMo };
+	const int32 PowerUpCount = FMath::Clamp(2 + (Config.LevelNumber / 2), 2, 5);
+	for (int32 p = 0; p < PowerUpCount; ++p)
+	{
+		const float Alpha = (static_cast<float>(p) + 0.5f) / static_cast<float>(PowerUpCount);
+		const float Px = 480.0f + (Config.TrackLength - 900.0f) * Alpha;
+		const float Py = Rng.FRandRange(-TrackWidth * 0.28f, TrackWidth * 0.28f);
+		if (ANeonPowerUp* Orb = World->SpawnActor<ANeonPowerUp>(FVector(Px, Py, 115.0f), FRotator::ZeroRotator, SpawnParams))
+		{
+			Orb->Tags.Add(GeneratedTag);
+			Orb->SetPowerUpType(Types[(p + Config.LevelNumber) % 3]);
+		}
+	}
+
+	// Moving hazard barriers
 	const float MaxSweepY = FMath::Max(160.0f, TrackWidth * 0.5f - 180.0f);
 	for (int32 i = 0; i < Summary.HazardPositions.Num(); ++i)
 	{
@@ -437,9 +508,7 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 		const float Phase = Rng.FRandRange(0.0f, PI * 2.0f);
 		const float Speed = Config.HazardSpeed * Rng.FRandRange(0.85f, 1.25f);
 
-		FActorSpawnParameters HParams;
-		HParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-		if (ANeonHazardBarrier* H = World->SpawnActor<ANeonHazardBarrier>(Pos, FRotator::ZeroRotator, HParams))
+		if (ANeonHazardBarrier* H = World->SpawnActor<ANeonHazardBarrier>(Pos, FRotator::ZeroRotator, SpawnParams))
 		{
 			H->Tags.Add(GeneratedTag);
 			H->MoveSpeed = Speed;
@@ -463,7 +532,7 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 
 			if (Config.bEnableDoubleHazards && !bLowGate && (i % 4) == 2)
 			{
-				if (ANeonHazardBarrier* Twin = World->SpawnActor<ANeonHazardBarrier>(Pos + FVector(120.0f, 0.0f, 0.0f), FRotator::ZeroRotator, HParams))
+				if (ANeonHazardBarrier* Twin = World->SpawnActor<ANeonHazardBarrier>(Pos + FVector(120.0f, 0.0f, 0.0f), FRotator::ZeroRotator, SpawnParams))
 				{
 					Twin->Tags.Add(GeneratedTag);
 					Twin->MoveSpeed = Speed * 1.1f;
@@ -471,6 +540,24 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 					Twin->MoveOffset = FVector(0.0f, MaxSweepY, 0.0f);
 					++Summary.HazardsSpawned;
 				}
+			}
+		}
+	}
+
+	// 4. Patrolling Telegraphing Laser Drones (Level 2+)
+	if (Config.bEnableDrones)
+	{
+		const int32 DroneCount = FMath::Clamp(Config.LevelNumber - 1, 1, 6);
+		for (int32 d = 0; d < DroneCount; ++d)
+		{
+			const float Alpha = (static_cast<float>(d) + 0.5f) / static_cast<float>(DroneCount);
+			const float Dx = 900.0f + (Config.TrackLength - 1500.0f) * Alpha;
+			if (ANeonLaserDrone* Drone = World->SpawnActor<ANeonLaserDrone>(FVector(Dx, 0.0f, 430.0f), FRotator::ZeroRotator, SpawnParams))
+			{
+				Drone->Tags.Add(GeneratedTag);
+				Drone->PatrolAmplitudeY = MaxSweepY * 0.85f;
+				Drone->PatrolSpeed = 1.1f + Config.LevelNumber * 0.12f;
+				Drone->PhaseOffset = Rng.FRandRange(0.0f, PI * 2.0f);
 			}
 		}
 	}

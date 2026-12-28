@@ -5,6 +5,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "NeonBurstRing.h"
 #include "NeonCoinDashGameMode.h"
 #include "NeonRunnerCharacter.h"
 #include "UObject/ConstructorHelpers.h"
@@ -64,12 +65,23 @@ void ANeonHazardBarrier::HandleOverlapBegin(
 {
 	if (ANeonRunnerCharacter* Runner = Cast<ANeonRunnerCharacter>(OtherActor))
 	{
-		if (Runner->TriggerHazardRespawn())
+		if (Runner->IsInvulnerable())
 		{
-			if (UWorld* World = GetWorld())
+			return;
+		}
+		if (UWorld* World = GetWorld())
+		{
+			if (ANeonCoinDashGameMode* GameMode = World->GetAuthGameMode<ANeonCoinDashGameMode>())
 			{
-				if (ANeonCoinDashGameMode* GameMode = World->GetAuthGameMode<ANeonCoinDashGameMode>())
+				if (GameMode->TryConsumeShield())
 				{
+					ANeonBurstRing::SpawnBurst(World, Runner->GetActorLocation(), TEXT("/Game/Materials/Synthwave/M_Synth_NeonCyan.M_Synth_NeonCyan"), 3.2f, 0.35f);
+					Runner->GrantBriefInvulnerability(0.75f);
+					return;
+				}
+				if (Runner->TriggerHazardRespawn())
+				{
+					ANeonBurstRing::SpawnBurst(World, Runner->GetActorLocation(), TEXT("/Game/Materials/Synthwave/M_Synth_NeonMagenta.M_Synth_NeonMagenta"), 3.4f, 0.40f);
 					GameMode->ApplyHazardPenalty(TimePenaltySeconds);
 				}
 			}

@@ -5,8 +5,10 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "NeonBurstRing.h"
 #include "NeonCoinDashGameMode.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -52,14 +54,39 @@ void ANeonCoinPickup::BeginPlay()
 void ANeonCoinPickup::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
-	if (!bCollected)
+	if (bCollected)
 	{
-		ElapsedTime += DeltaSeconds;
-		AddActorLocalRotation(FRotator(0.0f, SpinSpeedDegPerSec * DeltaSeconds, 0.0f));
-		FVector NewLocation = BaseLocation;
-		NewLocation.Z += FMath::Sin(ElapsedTime * BobFrequency) * BobAmplitude;
-		SetActorLocation(NewLocation);
+		return;
 	}
+
+	ElapsedTime += DeltaSeconds;
+	AddActorLocalRotation(FRotator(0.0f, SpinSpeedDegPerSec * DeltaSeconds, 0.0f));
+
+	UWorld* World = GetWorld();
+	ANeonCoinDashGameMode* GameMode = World ? World->GetAuthGameMode<ANeonCoinDashGameMode>() : nullptr;
+	if (GameMode && GameMode->IsMagnetActive())
+	{
+		if (APawn* Pawn = UGameplayStatics::GetPlayerPawn(World, 0))
+		{
+			const FVector ToPlayer = Pawn->GetActorLocation() - GetActorLocation();
+			const float Dist = ToPlayer.Size();
+			if (Dist < 760.0f)
+			{
+				const FVector Pull = ToPlayer.GetSafeNormal() * FMath::Min(Dist, 1450.0f * DeltaSeconds);
+				BaseLocation += Pull;
+				SetActorLocation(BaseLocation);
+				if (Dist < 95.0f)
+				{
+					TryCollect(Pawn);
+				}
+				return;
+			}
+		}
+	}
+
+	FVector NewLocation = BaseLocation;
+	NewLocation.Z += FMath::Sin(ElapsedTime * BobFrequency) * BobAmplitude;
+	SetActorLocation(NewLocation);
 }
 
 void ANeonCoinPickup::HandleOverlapBegin(
@@ -89,6 +116,7 @@ bool ANeonCoinPickup::TryCollect(AActor* Collector)
 
 	if (UWorld* World = GetWorld())
 	{
+		ANeonBurstRing::SpawnBurst(World, GetActorLocation(), TEXT("/Game/Materials/Synthwave/M_Synth_NeonGold.M_Synth_NeonGold"), 2.4f, 0.28f);
 		if (ANeonCoinDashGameMode* GameMode = World->GetAuthGameMode<ANeonCoinDashGameMode>())
 		{
 			GameMode->AddCoinScore(PointValue);

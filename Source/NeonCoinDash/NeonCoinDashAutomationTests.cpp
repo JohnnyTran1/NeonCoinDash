@@ -28,14 +28,15 @@ bool FNeonCoinDashScoreAndBonusTest::RunTest(const FString& /*Parameters*/)
 	TestFalse(TEXT("All-coins bonus not yet awarded"), GameMode->HasAllCoinsBonus());
 	TestEqual(TEXT("Initial state is Playing"), GameMode->GetMatchState(), ENeonMatchState::Playing);
 
-	GameMode->AddCoinScore(10);
-	GameMode->AddCoinScore(15);
-	TestEqual(TEXT("Score accumulates"), GameMode->GetScore(), 25);
+	GameMode->AddCoinScore(10); // x1 = 10
+	GameMode->AddCoinScore(15); // x2 = 30 -> 40
+	TestEqual(TEXT("Score accumulates with combo multiplier"), GameMode->GetScore(), 40);
+	TestEqual(TEXT("Combo climbs to x2"), GameMode->GetComboMultiplier(), 2);
 	TestFalse(TEXT("Bonus waits for last coin"), GameMode->HasAllCoinsBonus());
 
-	GameMode->AddCoinScore(10);
+	GameMode->AddCoinScore(10); // x3 = 30 -> 70 + 100 bonus = 170
 	TestTrue(TEXT("Bonus awarded when all coins collected"), GameMode->HasAllCoinsBonus());
-	TestEqual(TEXT("All-coins bonus added to score"), GameMode->GetScore(), 135);
+	TestEqual(TEXT("All-coins bonus added to combo score"), GameMode->GetScore(), 170);
 	TestEqual(TEXT("Match stays Playing until entering exit door"), GameMode->GetMatchState(), ENeonMatchState::Playing);
 
 	return true;
@@ -248,6 +249,57 @@ bool FNeonCoinDashInvulnerabilityFramesTest::RunTest(const FString& /*Parameters
 	Dash->TickDash(0.15f);
 	TestFalse(TEXT("I-frames expire after InvulnerabilityDuration"), Runner->IsInvulnerable());
 	TestTrue(TEXT("Hazard respawn succeeds once i-frames expire"), Runner->TriggerHazardRespawn());
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FNeonCoinDashComboAndPowerUpsTest,
+	"NeonCoinDash.Gameplay.ComboAndPowerUps",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FNeonCoinDashComboAndPowerUpsTest::RunTest(const FString& /*Parameters*/)
+{
+	ANeonCoinDashGameMode* GameMode = NewObject<ANeonCoinDashGameMode>();
+	GameMode->TargetCoins = 10;
+	GameMode->ResetMatch();
+
+	GameMode->ActivatePowerUp(ENeonPowerUpType::Shield, 5.0f);
+	TestEqual(TEXT("Shield grants 1 charge"), GameMode->GetShieldCharges(), 1);
+	TestTrue(TEXT("Shield absorbs first hit"), GameMode->TryConsumeShield());
+	TestEqual(TEXT("Shield charge consumed"), GameMode->GetShieldCharges(), 0);
+	TestFalse(TEXT("Second hit without shield is not absorbed"), GameMode->TryConsumeShield());
+
+	GameMode->ActivatePowerUp(ENeonPowerUpType::Magnet, 6.0f);
+	TestTrue(TEXT("Magnet becomes active"), GameMode->IsMagnetActive());
+	TestEqual(TEXT("Magnet duration set"), GameMode->GetMagnetTimeRemaining(), 6.0f);
+
+	const FNeonLevelConfig L2 = FNeonLevelGenerator::BuildConfigForLevel(2);
+	TestTrue(TEXT("Level 2 enables drones & falling platforms"), L2.bEnableDrones && L2.bEnableFallingPlatforms);
+	TestTrue(TEXT("Storm wall speeds up each level"), L2.StormWallSpeed > FNeonLevelGenerator::BuildConfigForLevel(1).StormWallSpeed);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FNeonCoinDashLeaderboardTest,
+	"NeonCoinDash.Gameplay.LeaderboardRecord",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FNeonCoinDashLeaderboardTest::RunTest(const FString& /*Parameters*/)
+{
+	UNeonCoinDashGameInstance* GI = NewObject<UNeonCoinDashGameInstance>();
+	GI->RecordRunResult(1, 250, 28.5f);
+	TestEqual(TEXT("Best score updated"), GI->GetBestScore(), 250);
+	TestEqual(TEXT("Best time recorded"), GI->GetBestTimeForLevel(1), 28.5f);
+
+	GI->RecordRunResult(1, 190, 31.0f);
+	TestEqual(TEXT("Lower score does not overwrite best"), GI->GetBestScore(), 250);
+	TestEqual(TEXT("Slower time does not overwrite best"), GI->GetBestTimeForLevel(1), 28.5f);
+
+	GI->RecordRunResult(1, 410, 22.0f);
+	TestEqual(TEXT("Higher score updates best"), GI->GetBestScore(), 410);
+	TestEqual(TEXT("Faster time updates best"), GI->GetBestTimeForLevel(1), 22.0f);
 
 	return true;
 }

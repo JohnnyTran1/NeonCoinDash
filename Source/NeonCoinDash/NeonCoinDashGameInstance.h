@@ -36,10 +36,22 @@ public:
 	void StartNewRun();
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
-	void AdvanceToNextLevel(int32 LevelScore);
+	void AdvanceToNextLevel(int32 LevelScore, float ClearSeconds = 0.0f);
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
 	int32 GenerateNextSeed();
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash|Leaderboard")
+	void RecordRunResult(int32 LevelNumber, int32 RunTotalScore, float ClearSeconds);
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash|Leaderboard")
+	float GetBestTimeForLevel(int32 LevelNumber) const;
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash|Leaderboard")
+	int32 GetBestScore() const { return BestTotalScore; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash|Leaderboard")
+	int32 GetHighestLevelReached() const { return HighestLevelReached; }
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash|Settings")
 	void LoadSettings();
@@ -59,9 +71,16 @@ public:
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NeonCoinDash")
 	int32 LastSeed = 0;
 
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NeonCoinDash|Leaderboard")
+	int32 BestTotalScore = 0;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "NeonCoinDash|Leaderboard")
+	int32 HighestLevelReached = 1;
+
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NeonCoinDash|Settings")
 	FNeonVisualSettings VisualSettings;
 
 private:
+	TMap<int32, float> BestLevelTimes;
 	int32 RunCounter = 0;
 };

@@ -33,19 +33,24 @@ void ANeonCoinDashHUD::DrawHUD()
 	const float W = Canvas->SizeX;
 	const float H = Canvas->SizeY;
 
-	// Top-left stats panel
-	DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.78f), 20.0f, 20.0f, 310.0f, 108.0f);
+	// Top-left stats panel (+ Combo + Best Score)
+	DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.78f), 20.0f, 20.0f, 330.0f, 138.0f);
 	DrawText(FString::Printf(TEXT("LEVEL  %d"), GameMode->GetCurrentLevel()), FLinearColor(0.65f, 0.45f, 1.0f, 1.0f), 36.0f, 28.0f, Font, 1.35f);
-	DrawText(FString::Printf(TEXT("COINS  %d / %d  (Bonus)"), GameMode->GetCoinsCollected(), GameMode->GetTargetCoins()), FLinearColor(1.0f, 0.85f, 0.2f, 1.0f), 36.0f, 58.0f, Font, 1.15f);
-	DrawText(FString::Printf(TEXT("SCORE  %d  (Total %d)"), GameMode->GetScore(), GameMode->GetTotalScore()), FLinearColor(0.25f, 0.88f, 0.96f, 1.0f), 36.0f, 88.0f, Font, 1.1f);
+	DrawText(FString::Printf(TEXT("COINS  %d / %d  (Bonus)"), GameMode->GetCoinsCollected(), GameMode->GetTargetCoins()), FLinearColor(1.0f, 0.85f, 0.2f, 1.0f), 36.0f, 58.0f, Font, 1.12f);
+	DrawText(FString::Printf(TEXT("SCORE  %d  (Total %d)"), GameMode->GetScore(), GameMode->GetTotalScore()), FLinearColor(0.25f, 0.88f, 0.96f, 1.0f), 36.0f, 86.0f, Font, 1.08f);
+	DrawText(FString::Printf(TEXT("BEST   %d"), GameMode->GetBestScore()), FLinearColor(0.75f, 0.85f, 0.98f, 0.95f), 36.0f, 114.0f, Font, 0.98f);
 
-	// Top-right timer + exit door + stance indicator
-	DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.78f), W - 280.0f, 20.0f, 260.0f, 108.0f);
+	// Top-right timer + exit door + stance + best time
+	DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.78f), W - 290.0f, 20.0f, 270.0f, 136.0f);
 	const FLinearColor TimeColor = GameMode->GetTimeRemaining() <= 10.0f
 		? FLinearColor(1.0f, 0.3f, 0.4f, 1.0f)
 		: FLinearColor(0.9f, 0.94f, 0.98f, 1.0f);
-	DrawText(FString::Printf(TEXT("TIME   %.1fs"), GameMode->GetTimeRemaining()), TimeColor, W - 262.0f, 28.0f, Font, 1.3f);
-	DrawText(TEXT("EXIT DOOR: OPEN"), FLinearColor(0.25f, 0.92f, 0.52f, 1.0f), W - 262.0f, 60.0f, Font, 1.15f);
+	DrawText(FString::Printf(TEXT("TIME   %.1fs"), GameMode->GetTimeRemaining()), TimeColor, W - 272.0f, 28.0f, Font, 1.3f);
+	DrawText(TEXT("EXIT DOOR: OPEN"), FLinearColor(0.25f, 0.92f, 0.52f, 1.0f), W - 272.0f, 60.0f, Font, 1.12f);
+
+	const float BestTime = GameMode->GetBestTimeForCurrentLevel();
+	DrawText(BestTime > 0.0f ? FString::Printf(TEXT("BEST TIME: %.1fs"), BestTime) : TEXT("BEST TIME: --"),
+		FLinearColor(0.75f, 0.85f, 0.98f, 0.92f), W - 272.0f, 88.0f, Font, 0.95f);
 
 	if (APlayerController* PC = GetOwningPlayerController())
 	{
@@ -55,29 +60,48 @@ void ANeonCoinDashHUD::DrawHUD()
 			FLinearColor StanceColor(0.75f, 0.88f, 0.98f, 1.0f);
 			switch (Runner->GetRunnerStance())
 			{
-			case ENeonRunnerStance::Crouching:
-				StanceText = TEXT("STANCE: CROUCH");
-				StanceColor = FLinearColor(0.95f, 0.8f, 0.25f, 1.0f);
-				break;
-			case ENeonRunnerStance::Sliding:
-				StanceText = TEXT("STANCE: SLIDE!");
-				StanceColor = FLinearColor(0.25f, 0.9f, 0.98f, 1.0f);
-				break;
-			case ENeonRunnerStance::DodgeRolling:
-				StanceText = TEXT("DODGE ROLL (SAFE)");
-				StanceColor = FLinearColor(0.25f, 0.96f, 0.55f, 1.0f);
-				break;
-			default:
-				break;
+			case ENeonRunnerStance::Crouching:    StanceText = TEXT("STANCE: CROUCH"); StanceColor = FLinearColor(0.95f, 0.8f, 0.25f, 1.0f); break;
+			case ENeonRunnerStance::Sliding:      StanceText = TEXT("STANCE: SLIDE!"); StanceColor = FLinearColor(0.25f, 0.9f, 0.98f, 1.0f); break;
+			case ENeonRunnerStance::DodgeRolling: StanceText = TEXT("DODGE ROLL (SAFE)"); StanceColor = FLinearColor(0.25f, 0.96f, 0.55f, 1.0f); break;
+			default: break;
 			}
-			DrawText(StanceText, StanceColor, W - 262.0f, 92.0f, Font, 1.0f);
+			DrawText(StanceText, StanceColor, W - 272.0f, 114.0f, Font, 0.98f);
 		}
 	}
 
-	if (GameMode->HasAllCoinsBonus() && !GameMode->IsGamePaused() && GameMode->GetMatchState() == ENeonMatchState::Playing)
+	// Active Combo badge + Power-up badges along top-center
+	float BadgeY = 22.0f;
+	if (GameMode->GetComboMultiplier() >= 2 && !GameMode->IsGamePaused())
 	{
-		DrawRect(FLinearColor(0.16f, 0.12f, 0.02f, 0.82f), W * 0.5f - 190.0f, 24.0f, 380.0f, 40.0f);
-		DrawText(TEXT("ALL COINS BONUS! +100"), FLinearColor(0.98f, 0.86f, 0.22f, 1.0f), W * 0.5f - 140.0f, 34.0f, Font, 1.15f);
+		DrawRect(FLinearColor(0.18f, 0.08f, 0.22f, 0.85f), W * 0.5f - 125.0f, BadgeY, 250.0f, 38.0f);
+		DrawText(FString::Printf(TEXT("COMBO x%d  (%.1fs)"), GameMode->GetComboMultiplier(), GameMode->GetComboTimeRemaining()),
+			FLinearColor(1.0f, 0.78f, 0.22f, 1.0f), W * 0.5f - 98.0f, BadgeY + 9.0f, Font, 1.15f);
+		BadgeY += 44.0f;
+	}
+	if (GameMode->GetShieldCharges() > 0 && !GameMode->IsGamePaused())
+	{
+		DrawRect(FLinearColor(0.03f, 0.14f, 0.20f, 0.85f), W * 0.5f - 115.0f, BadgeY, 230.0f, 32.0f);
+		DrawText(FString::Printf(TEXT("SHIELD x%d"), GameMode->GetShieldCharges()), FLinearColor(0.25f, 0.92f, 1.0f, 1.0f), W * 0.5f - 54.0f, BadgeY + 7.0f, Font, 1.0f);
+		BadgeY += 36.0f;
+	}
+	if (GameMode->IsMagnetActive() && !GameMode->IsGamePaused())
+	{
+		DrawRect(FLinearColor(0.20f, 0.15f, 0.02f, 0.85f), W * 0.5f - 115.0f, BadgeY, 230.0f, 32.0f);
+		DrawText(FString::Printf(TEXT("MAGNET %.1fs"), GameMode->GetMagnetTimeRemaining()), FLinearColor(1.0f, 0.86f, 0.22f, 1.0f), W * 0.5f - 62.0f, BadgeY + 7.0f, Font, 1.0f);
+		BadgeY += 36.0f;
+	}
+	if (GameMode->IsSlowMoActive() && !GameMode->IsGamePaused())
+	{
+		DrawRect(FLinearColor(0.14f, 0.05f, 0.24f, 0.85f), W * 0.5f - 115.0f, BadgeY, 230.0f, 32.0f);
+		DrawText(FString::Printf(TEXT("SLOW-MO %.1fs"), GameMode->GetSlowMoTimeRemaining()), FLinearColor(0.76f, 0.45f, 1.0f, 1.0f), W * 0.5f - 66.0f, BadgeY + 7.0f, Font, 1.0f);
+		BadgeY += 36.0f;
+	}
+
+	const FString Toast = GameMode->GetToastMessage();
+	if (!Toast.IsEmpty() && !GameMode->IsGamePaused())
+	{
+		DrawRect(FLinearColor(0.03f, 0.10f, 0.14f, 0.86f), W * 0.5f - 190.0f, H * 0.28f, 380.0f, 40.0f);
+		DrawText(Toast, FLinearColor(0.32f, 0.96f, 0.65f, 1.0f), W * 0.5f - 140.0f, H * 0.28f + 10.0f, Font, 1.15f);
 	}
 
 	const FString ControlsText = TEXT("WASD: Move  |  Mouse: Look  |  Space: Jump  |  Shift: Dash  |  C/Ctrl: Crouch/Slide  |  Q/Alt: Roll  |  Esc: Menu");
@@ -127,7 +151,7 @@ void ANeonCoinDashHUD::DrawHUD()
 		else
 		{
 			const float PanelW = 360.0f;
-			const float PanelH = 396.0f;
+			const float PanelH = 422.0f;
 			const float PanelX = W * 0.5f - PanelW * 0.5f;
 			const float PanelY = H * 0.5f - PanelH * 0.5f;
 			DrawRect(FLinearColor(0.03f, 0.05f, 0.11f, 0.94f), PanelX, PanelY, PanelW, PanelH);
@@ -135,11 +159,13 @@ void ANeonCoinDashHUD::DrawHUD()
 			DrawText(FString::Printf(TEXT("Level %d  |  Seed %d"), GameMode->GetCurrentLevel(), GameMode->GetCurrentSeed()),
 				FLinearColor(0.7f, 0.8f, 0.95f, 1.0f), PanelX + 82.0f, PanelY + 62.0f, Font, 0.95f);
 
-			PauseButtons.Add({ FVector2D(PanelX + 40.0f, PanelY + 98.0f),  FVector2D(280.0f, 44.0f), TEXT("Resume"),   TEXT("RESUME  (Esc)"),          FLinearColor(0.20f, 0.90f, 0.55f, 1.0f) });
+			PauseButtons.Add({ FVector2D(PanelX + 40.0f, PanelY + 98.0f),  FVector2D(280.0f, 44.0f), TEXT("Resume"),   TEXT("RESUME  (Esc)"),            FLinearColor(0.20f, 0.90f, 0.55f, 1.0f) });
 			PauseButtons.Add({ FVector2D(PanelX + 40.0f, PanelY + 154.0f), FVector2D(280.0f, 44.0f), TEXT("Settings"), TEXT("SETTINGS (Brightness/Glow)"), FLinearColor(0.98f, 0.80f, 0.22f, 1.0f) });
-			PauseButtons.Add({ FVector2D(PanelX + 40.0f, PanelY + 210.0f), FVector2D(280.0f, 44.0f), TEXT("Restart"),  TEXT("RESTART LEVEL (Random)"), FLinearColor(0.22f, 0.82f, 0.96f, 1.0f) });
-			PauseButtons.Add({ FVector2D(PanelX + 40.0f, PanelY + 266.0f), FVector2D(280.0f, 44.0f), TEXT("NewRun"),   TEXT("NEW RUN  (Level 1)"),     FLinearColor(0.70f, 0.45f, 1.0f, 1.0f) });
-			PauseButtons.Add({ FVector2D(PanelX + 40.0f, PanelY + 322.0f), FVector2D(280.0f, 44.0f), TEXT("Quit"),     TEXT("QUIT GAME"),              FLinearColor(0.96f, 0.28f, 0.42f, 1.0f) });
+			PauseButtons.Add({ FVector2D(PanelX + 40.0f, PanelY + 210.0f), FVector2D(280.0f, 44.0f), TEXT("Restart"),  TEXT("RESTART LEVEL (Random)"),   FLinearColor(0.22f, 0.82f, 0.96f, 1.0f) });
+			PauseButtons.Add({ FVector2D(PanelX + 40.0f, PanelY + 266.0f), FVector2D(280.0f, 44.0f), TEXT("NewRun"),   TEXT("NEW RUN  (Level 1)"),       FLinearColor(0.70f, 0.45f, 1.0f, 1.0f) });
+			PauseButtons.Add({ FVector2D(PanelX + 40.0f, PanelY + 322.0f), FVector2D(280.0f, 44.0f), TEXT("Quit"),     TEXT("QUIT GAME"),                FLinearColor(0.96f, 0.28f, 0.42f, 1.0f) });
+
+			DrawText(FString::Printf(TEXT("Best Score: %d"), GameMode->GetBestScore()), FLinearColor(0.72f, 0.84f, 0.96f, 0.95f), PanelX + 112.0f, PanelY + 382.0f, Font, 0.95f);
 		}
 
 		for (const FMenuButtonRect& Btn : PauseButtons)

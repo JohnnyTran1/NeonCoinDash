@@ -35,6 +35,12 @@ public:
 	void SetSpawnPoint(const FVector& Location, const FRotator& Rotation);
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
+	void TriggerBoost(const FVector& Direction, float BoostSpeed, float UpwardKick = 120.0f);
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
+	void GrantBriefInvulnerability(float Seconds);
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
 	void StartSlide(const FVector& Direction);
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
@@ -128,6 +134,7 @@ private:
 	float RollTimeRemaining = 0.0f;
 	float RollCooldownRemaining = 0.0f;
 	float HitCooldownRemaining = 0.0f;
+	float BoostTimeRemaining = 0.0f;
 	float CurrentCapsuleHalfHeight = 88.0f;
 	FRotator BaseMeshRotation = FRotator(0.0f, -90.0f, 0.0f);
 

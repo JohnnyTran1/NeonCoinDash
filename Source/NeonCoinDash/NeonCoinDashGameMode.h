@@ -4,6 +4,8 @@
 #include "GameFramework/GameModeBase.h"
 #include "NeonCoinDashGameMode.generated.h"
 
+class ANeonExitDoor;
+
 UENUM(BlueprintType)
 enum class ENeonMatchState : uint8
 {
@@ -38,8 +40,32 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
 	void RestartLevel();
 
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
+	void StartNewRun();
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
+	void CompleteLevelAndAdvance();
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
+	void TogglePause();
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
+	void SetPaused(bool bPaused);
+
+	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
+	void QuitGame();
+
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
 	int32 GetScore() const { return Score; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	int32 GetTotalScore() const { return TotalScoreBeforeLevel + Score; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	int32 GetCurrentLevel() const { return CurrentLevel; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	int32 GetCurrentSeed() const { return CurrentSeed; }
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
 	int32 GetCoinsCollected() const { return CoinsCollected; }
@@ -51,6 +77,12 @@ public:
 	float GetTimeRemaining() const { return TimeRemaining; }
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	bool IsDoorOpen() const { return bDoorUnlocked; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
+	bool IsGamePaused() const { return bIsPaused; }
+
+	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
 	ENeonMatchState GetMatchState() const { return MatchState; }
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "NeonCoinDash|Rules", meta = (ClampMin = "1"))
@@ -60,6 +92,17 @@ public:
 	float MatchDurationSeconds = 60.0f;
 
 private:
+	void ApplyInputModeForPauseState();
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	int32 CurrentLevel = 1;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	int32 TotalScoreBeforeLevel = 0;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	int32 CurrentSeed = 0;
+
 	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
 	int32 Score = 0;
 
@@ -70,5 +113,14 @@ private:
 	float TimeRemaining = 60.0f;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	bool bDoorUnlocked = false;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
+	bool bIsPaused = false;
+
+	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
 	ENeonMatchState MatchState = ENeonMatchState::Playing;
+
+	UPROPERTY()
+	TObjectPtr<ANeonExitDoor> ActiveExitDoor;
 };

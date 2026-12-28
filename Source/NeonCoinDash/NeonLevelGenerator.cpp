@@ -1,0 +1,277 @@
+#include "NeonLevelGenerator.h"
+
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/PointLight.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/StaticMeshActor.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "NeonCoinPickup.h"
+#include "NeonExitDoor.h"
+#include "NeonHazardBarrier.h"
+
+namespace
+{
+	const FName GeneratedTag(TEXT("NeonGenerated"));
+
+	AStaticMeshActor* SpawnColoredBox(
+		UWorld* World,
+		UStaticMesh* CubeMesh,
+		const FVector& Location,
+		const FVector& Scale,
+		const FLinearColor& Color)
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		AStaticMeshActor* Actor = World->SpawnActor<AStaticMeshActor>(Location, FRotator::ZeroRotator, Params);
+		if (!Actor)
+		{
+			return nullptr;
+		}
+		Actor->Tags.Add(GeneratedTag);
+		UStaticMeshComponent* SMC = Actor->GetStaticMeshComponent();
+		SMC->SetMobility(EComponentMobility::Movable);
+		if (CubeMesh)
+		{
+			SMC->SetStaticMesh(CubeMesh);
+		}
+		Actor->SetActorScale3D(Scale);
+		if (UMaterialInstanceDynamic* Mat = SMC->CreateDynamicMaterialInstance(0))
+		{
+			Mat->SetVectorParameterValue(TEXT("Color"), Color);
+		}
+		return Actor;
+	}
+
+	void SpawnNeonLight(UWorld* World, const FVector& Location, const FLinearColor& Color, float Intensity, float Radius)
+	{
+		FActorSpawnParameters Params;
+		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (APointLight* Light = World->SpawnActor<APointLight>(Location, FRotator::ZeroRotator, Params))
+		{
+			Light->Tags.Add(GeneratedTag);
+			Light->PointLightComponent->SetIntensity(Intensity);
+			Light->PointLightComponent->SetAttenuationRadius(Radius);
+			Light->PointLightComponent->SetLightColor(Color);
+		}
+	}
+}
+
+FNeonLevelConfig FNeonLevelGenerator::BuildConfigForLevel(int32 LevelNumber)
+{
+	const int32 Lvl = FMath::Max(1, LevelNumber);
+	FNeonLevelConfig Config;
+	Config.LevelNumber = Lvl;
+	Config.TrackLength = 3600.0f + (Lvl - 1) * 1400.0f;
+	Config.TargetCoins = FMath::Clamp(6 + Lvl * 2, 6, 24);
+	Config.HazardCount = FMath::Clamp(3 + Lvl * 2, 3, 28);
+	Config.HazardSpeed = FMath::Clamp(1.35f + (Lvl - 1) * 0.25f, 1.35f, 3.8f);
+	Config.TimeLimitSeconds = FMath::Max(32.0f, 52.0f + (Lvl - 1) * 7.0f);
+	Config.GapCount = FMath::Clamp(Lvl - 1, 0, 8);
+	Config.bEnableVerticalHazards = (Lvl >= 2);
+	Config.bEnableDoubleHazards = (Lvl >= 3);
+	Config.bEnableElevatedPaths = (Lvl >= 2);
+	return Config;
+}
+
+void FNeonLevelGenerator::BuildLayoutPoints(const FNeonLevelConfig& Config, int32 Seed, TArray<FVector>& OutCoins, TArray<FVector>& OutHazards)
+{
+	OutCoins.Reset();
+	OutHazards.Reset();
+
+	FRandomStream Rng(Seed);
+	const float StartX = 500.0f;
+	const float EndX = Config.TrackLength - 450.0f;
+	const float Span = FMath::Max(800.0f, EndX - StartX);
+
+	for (int32 i = 0; i < Config.TargetCoins; ++i)
+	{
+		const float Alpha = (Config.TargetCoins == 1) ? 0.5f : static_cast<float>(i) / static_cast<float>(Config.TargetCoins - 1);
+		const float X = StartX + Span * Alpha + Rng.FRandRange(-70.0f, 70.0f);
+		const float Y = Rng.FRandRange(-360.0f, 360.0f);
+		const float Z = Config.bEnableElevatedPaths && Rng.FRand() < 0.3f ? 195.0f : 105.0f;
+		OutCoins.Add(FVector(X, Y, Z));
+	}
+
+	const float HazardStart = 650.0f;
+	const float HazardEnd = Config.TrackLength - 600.0f;
+	const float HazardSpan = FMath::Max(600.0f, HazardEnd - HazardStart);
+
+	for (int32 i = 0; i < Config.HazardCount; ++i)
+	{
+		const float Alpha = (Config.HazardCount == 1) ? 0.5f : static_cast<float>(i) / static_cast<float>(Config.HazardCount - 1);
+		const float X = HazardStart + HazardSpan * Alpha + Rng.FRandRange(-90.0f, 90.0f);
+		const float Y = Rng.FRandRange(-120.0f, 120.0f);
+		OutHazards.Add(FVector(X, Y, 85.0f));
+	}
+}
+
+FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, const FNeonLevelConfig& Config, int32 Seed)
+{
+	FNeonGeneratedLevelSummary Summary;
+	Summary.Seed = Seed;
+	if (!World)
+	{
+		return Summary;
+	}
+
+	// Clear any prior generated actors and static arena placeholders from the map so restarts stay clean.
+	TArray<AActor*> ToDestroy;
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		AActor* Actor = *It;
+		if (!Actor)
+		{
+			continue;
+		}
+		const bool bIsGenerated = Actor->Tags.Contains(GeneratedTag);
+		const bool bIsGameplayObj = Actor->IsA<ANeonCoinPickup>() || Actor->IsA<ANeonHazardBarrier>() || Actor->IsA<ANeonExitDoor>();
+		const FString Label = Actor->GetActorNameOrLabel();
+		const bool bIsStaticPlaceholder = Actor->IsA<AStaticMeshActor>() && (
+			Label.Contains(TEXT("Runway")) || Label.Contains(TEXT("Start_Pad")) ||
+			Label.Contains(TEXT("JumpPad")) || Label.Contains(TEXT("Finish_")) ||
+			Label.Contains(TEXT("Rail_")) || Label.Contains(TEXT("Back_Wall")));
+		if (bIsGenerated || bIsGameplayObj || bIsStaticPlaceholder)
+		{
+			ToDestroy.Add(Actor);
+		}
+	}
+	for (AActor* Actor : ToDestroy)
+	{
+		Actor->Destroy();
+	}
+
+	FRandomStream Rng(Seed);
+	UStaticMesh* CubeMesh = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+
+	// Rotating neon accent palette per level so each stage feels visually distinct.
+	const FLinearColor Palettes[][2] = {
+		{ FLinearColor(0.05f, 0.85f, 1.0f, 1.0f), FLinearColor(1.0f, 0.12f, 0.52f, 1.0f) },
+		{ FLinearColor(0.55f, 0.25f, 1.0f, 1.0f), FLinearColor(1.0f, 0.65f, 0.10f, 1.0f) },
+		{ FLinearColor(0.10f, 1.0f, 0.55f, 1.0f), FLinearColor(1.0f, 0.22f, 0.35f, 1.0f) },
+		{ FLinearColor(0.20f, 0.55f, 1.0f, 1.0f), FLinearColor(1.0f, 0.85f, 0.15f, 1.0f) },
+	};
+	const int32 PaletteIdx = (Config.LevelNumber - 1) % 4;
+	const FLinearColor AccentA = Palettes[PaletteIdx][0];
+	const FLinearColor AccentB = Palettes[PaletteIdx][1];
+	const FLinearColor FloorColor(0.06f, 0.08f, 0.14f, 1.0f);
+	const FLinearColor RailColor = AccentA;
+
+	// Track segments with optional jump gaps (starting Level 2+).
+	const float SegmentCount = static_cast<float>(Config.GapCount + 1);
+	const float GapSize = (Config.GapCount > 0) ? FMath::Clamp(210.0f + Config.LevelNumber * 18.0f, 210.0f, 340.0f) : 0.0f;
+	const float TotalGapLen = Config.GapCount * GapSize;
+	const float PlayableLen = Config.TrackLength - TotalGapLen;
+	const float SegLen = PlayableLen / SegmentCount;
+	const float TrackWidth = FMath::Clamp(1200.0f - (Config.LevelNumber - 1) * 55.0f, 820.0f, 1200.0f);
+
+	// Start pad
+	SpawnColoredBox(World, CubeMesh, FVector(-140.0f, 0.0f, -25.0f), FVector(5.2f, TrackWidth / 100.0f + 1.0f, 0.5f), FLinearColor(0.08f, 0.12f, 0.2f, 1.0f));
+	SpawnColoredBox(World, CubeMesh, FVector(-400.0f, 0.0f, 90.0f), FVector(0.35f, TrackWidth / 100.0f + 1.0f, 2.2f), AccentA);
+	Summary.StartSpawnLocation = FVector(-120.0f, 0.0f, 110.0f);
+
+	float CursorX = 120.0f;
+	for (int32 s = 0; s <= Config.GapCount; ++s)
+	{
+		const float SegCenterX = CursorX + SegLen * 0.5f;
+		SpawnColoredBox(World, CubeMesh, FVector(SegCenterX, 0.0f, -25.0f), FVector(SegLen / 100.0f, TrackWidth / 100.0f, 0.5f), FloorColor);
+		SpawnColoredBox(World, CubeMesh, FVector(SegCenterX, -TrackWidth * 0.5f - 15.0f, 40.0f), FVector(SegLen / 100.0f, 0.25f, 0.8f), RailColor);
+		SpawnColoredBox(World, CubeMesh, FVector(SegCenterX, TrackWidth * 0.5f + 15.0f, 40.0f), FVector(SegLen / 100.0f, 0.25f, 0.8f), RailColor);
+
+		if (s < Config.GapCount)
+		{
+			// Bright warning lip on gap edges
+			const float EdgeX = CursorX + SegLen - 20.0f;
+			SpawnColoredBox(World, CubeMesh, FVector(EdgeX, 0.0f, 6.0f), FVector(0.4f, TrackWidth / 100.0f, 0.12f), AccentB);
+		}
+		CursorX += SegLen + GapSize;
+	}
+
+	// Finish deck + glowing Exit Door Portal
+	const float FinishDeckX = Config.TrackLength + 340.0f;
+	SpawnColoredBox(World, CubeMesh, FVector(FinishDeckX, 0.0f, 0.0f), FVector(7.0f, (TrackWidth + 140.0f) / 100.0f, 0.55f), FLinearColor(0.08f, 0.14f, 0.22f, 1.0f));
+	SpawnColoredBox(World, CubeMesh, FVector(FinishDeckX - 350.0f, 0.0f, 12.0f), FVector(0.5f, (TrackWidth + 140.0f) / 100.0f, 0.14f), FLinearColor(0.12f, 1.0f, 0.45f, 1.0f));
+
+	Summary.DoorLocation = FVector(FinishDeckX + 120.0f, 0.0f, 220.0f);
+	FActorSpawnParameters DoorParams;
+	DoorParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	Summary.ExitDoor = World->SpawnActor<ANeonExitDoor>(Summary.DoorLocation, FRotator::ZeroRotator, DoorParams);
+	if (Summary.ExitDoor)
+	{
+		Summary.ExitDoor->Tags.Add(GeneratedTag);
+		Summary.ExitDoor->SetDoorOpen(false);
+	}
+
+	// Generate randomized layout points
+	BuildLayoutPoints(Config, Seed, Summary.CoinPositions, Summary.HazardPositions);
+
+	// Elevated jump platforms under high coins so every coin is 100% reachable
+	for (const FVector& CoinPos : Summary.CoinPositions)
+	{
+		if (CoinPos.Z > 150.0f)
+		{
+			SpawnColoredBox(World, CubeMesh, FVector(CoinPos.X, CoinPos.Y, 95.0f), FVector(2.8f, 2.6f, 0.28f), AccentA);
+		}
+		FActorSpawnParameters CoinParams;
+		CoinParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (ANeonCoinPickup* Coin = World->SpawnActor<ANeonCoinPickup>(CoinPos, FRotator::ZeroRotator, CoinParams))
+		{
+			Coin->Tags.Add(GeneratedTag);
+			++Summary.CoinsSpawned;
+		}
+	}
+
+	// Spawn randomized moving hazard barriers (horizontal, vertical, double)
+	const float MaxSweepY = FMath::Max(160.0f, TrackWidth * 0.5f - 180.0f);
+	for (int32 i = 0; i < Summary.HazardPositions.Num(); ++i)
+	{
+		FVector Pos = Summary.HazardPositions[i];
+		const bool bVertical = Config.bEnableVerticalHazards && ((i % 3) == 1);
+		const float Phase = Rng.FRandRange(0.0f, PI * 2.0f);
+		const float Speed = Config.HazardSpeed * Rng.FRandRange(0.85f, 1.25f);
+
+		FActorSpawnParameters HParams;
+		HParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		if (ANeonHazardBarrier* H = World->SpawnActor<ANeonHazardBarrier>(Pos, FRotator::ZeroRotator, HParams))
+		{
+			H->Tags.Add(GeneratedTag);
+			H->MoveSpeed = Speed;
+			H->PhaseOffset = Phase;
+			H->MoveOffset = bVertical
+				? FVector(0.0f, 0.0f, 130.0f)
+				: FVector(0.0f, MaxSweepY, 0.0f);
+			if (bVertical)
+			{
+				H->SetActorLocation(FVector(Pos.X, Rng.FRandRange(-MaxSweepY * 0.4f, MaxSweepY * 0.4f), 165.0f));
+			}
+			++Summary.HazardsSpawned;
+
+			// Add counter-moving twin barrier on Level 3+
+			if (Config.bEnableDoubleHazards && (i % 4) == 2)
+			{
+				if (ANeonHazardBarrier* Twin = World->SpawnActor<ANeonHazardBarrier>(Pos + FVector(120.0f, 0.0f, 0.0f), FRotator::ZeroRotator, HParams))
+				{
+					Twin->Tags.Add(GeneratedTag);
+					Twin->MoveSpeed = Speed * 1.1f;
+					Twin->PhaseOffset = Phase + PI;
+					Twin->MoveOffset = FVector(0.0f, MaxSweepY, 0.0f);
+					++Summary.HazardsSpawned;
+				}
+			}
+		}
+	}
+
+	// Atmospheric neon lights spaced down the corridor
+	const int32 LightCount = FMath::Clamp(static_cast<int32>(Config.TrackLength / 900.0f) + 1, 4, 10);
+	for (int32 i = 0; i < LightCount; ++i)
+	{
+		const float Alpha = static_cast<float>(i) / static_cast<float>(FMath::Max(1, LightCount - 1));
+		const float X = Alpha * Config.TrackLength;
+		const FLinearColor LightColor = (i % 2 == 0) ? AccentA : AccentB;
+		SpawnNeonLight(World, FVector(X, 0.0f, 360.0f), LightColor, 20000.0f, 1800.0f);
+	}
+
+	return Summary;
+}

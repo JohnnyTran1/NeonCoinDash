@@ -1,0 +1,142 @@
+#include "NeonExitDoor.h"
+
+#include "Components/BoxComponent.h"
+#include "Components/PointLightComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/World.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "NeonCoinDashGameMode.h"
+#include "NeonRunnerCharacter.h"
+#include "UObject/ConstructorHelpers.h"
+
+ANeonExitDoor::ANeonExitDoor()
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	TriggerBox = CreateDefaultSubobject<UBoxComponent>(TEXT("TriggerBox"));
+	TriggerBox->SetBoxExtent(FVector(90.0f, 160.0f, 200.0f));
+	TriggerBox->SetCollisionProfileName(TEXT("OverlapAllDynamic"));
+	TriggerBox->SetGenerateOverlapEvents(true);
+	SetRootComponent(TriggerBox);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> CubeMesh(TEXT("/Engine/BasicShapes/Cube.Cube"));
+
+	FrameLeft = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FrameLeft"));
+	FrameLeft->SetupAttachment(TriggerBox);
+	FrameLeft->SetRelativeLocation(FVector(0.0f, -165.0f, 0.0f));
+	FrameLeft->SetRelativeScale3D(FVector(0.55f, 0.45f, 4.2f));
+	FrameLeft->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+
+	FrameRight = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FrameRight"));
+	FrameRight->SetupAttachment(TriggerBox);
+	FrameRight->SetRelativeLocation(FVector(0.0f, 165.0f, 0.0f));
+	FrameRight->SetRelativeScale3D(FVector(0.55f, 0.45f, 4.2f));
+	FrameRight->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+
+	FrameTop = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("FrameTop"));
+	FrameTop->SetupAttachment(TriggerBox);
+	FrameTop->SetRelativeLocation(FVector(0.0f, 0.0f, 210.0f));
+	FrameTop->SetRelativeScale3D(FVector(0.6f, 3.85f, 0.5f));
+	FrameTop->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+
+	PortalPanel = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PortalPanel"));
+	PortalPanel->SetupAttachment(TriggerBox);
+	PortalPanel->SetRelativeScale3D(FVector(0.18f, 2.95f, 3.75f));
+	PortalPanel->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+	if (CubeMesh.Succeeded())
+	{
+		FrameLeft->SetStaticMesh(CubeMesh.Object);
+		FrameRight->SetStaticMesh(CubeMesh.Object);
+		FrameTop->SetStaticMesh(CubeMesh.Object);
+		PortalPanel->SetStaticMesh(CubeMesh.Object);
+	}
+
+	PortalLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("PortalLight"));
+	PortalLight->SetupAttachment(TriggerBox);
+	PortalLight->SetRelativeLocation(FVector(-120.0f, 0.0f, 80.0f));
+	PortalLight->SetIntensity(24000.0f);
+	PortalLight->SetAttenuationRadius(1500.0f);
+}
+
+void ANeonExitDoor::BeginPlay()
+{
+	Super::BeginPlay();
+	TriggerBox->OnComponentBeginOverlap.AddDynamic(this, &ANeonExitDoor::HandleOverlapBegin);
+	ApplyDoorVisuals();
+}
+
+void ANeonExitDoor::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	PulseTime += DeltaSeconds;
+	if (PortalLight)
+	{
+		const float BaseIntensity = bDoorOpen ? 36000.0f : 12000.0f;
+		const float Pulse = bDoorOpen ? 10000.0f * FMath::Sin(PulseTime * 5.0f) : 2500.0f * FMath::Sin(PulseTime * 2.0f);
+		PortalLight->SetIntensity(BaseIntensity + Pulse);
+	}
+}
+
+void ANeonExitDoor::SetDoorOpen(bool bOpen)
+{
+	if (bDoorOpen == bOpen)
+	{
+		return;
+	}
+	bDoorOpen = bOpen;
+	ApplyDoorVisuals();
+}
+
+void ANeonExitDoor::ApplyDoorVisuals()
+{
+	const FLinearColor PortalColor = bDoorOpen
+		? FLinearColor(0.12f, 1.0f, 0.45f, 1.0f)
+		: FLinearColor(1.0f, 0.25f, 0.1f, 1.0f);
+	const FLinearColor FrameColor = bDoorOpen
+		? FLinearColor(0.1f, 0.95f, 1.0f, 1.0f)
+		: FLinearColor(0.35f, 0.38f, 0.45f, 1.0f);
+
+	if (UMaterialInstanceDynamic* Mat = PortalPanel->CreateDynamicMaterialInstance(0))
+	{
+		Mat->SetVectorParameterValue(TEXT("Color"), PortalColor);
+	}
+	for (UStaticMeshComponent* Frame : { FrameLeft.Get(), FrameRight.Get(), FrameTop.Get() })
+	{
+		if (UMaterialInstanceDynamic* FMat = Frame->CreateDynamicMaterialInstance(0))
+		{
+			FMat->SetVectorParameterValue(TEXT("Color"), FrameColor);
+		}
+	}
+	if (PortalLight)
+	{
+		PortalLight->SetLightColor(PortalColor);
+	}
+}
+
+void ANeonExitDoor::HandleOverlapBegin(
+	UPrimitiveComponent* /*OverlappedComponent*/,
+	AActor* OtherActor,
+	UPrimitiveComponent* /*OtherComp*/,
+	int32 /*OtherBodyIndex*/,
+	bool /*bFromSweep*/,
+	const FHitResult& /*SweepResult*/)
+{
+	if (!bDoorOpen || bTransitionTriggered)
+	{
+		return;
+	}
+
+	if (Cast<ANeonRunnerCharacter>(OtherActor))
+	{
+		bTransitionTriggered = true;
+		if (UWorld* World = GetWorld())
+		{
+			if (ANeonCoinDashGameMode* GameMode = World->GetAuthGameMode<ANeonCoinDashGameMode>())
+			{
+				GameMode->CompleteLevelAndAdvance();
+			}
+		}
+	}
+}

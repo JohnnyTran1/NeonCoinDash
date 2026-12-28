@@ -2,6 +2,7 @@
 #include "NeonCoinDashGameMode.h"
 #include "NeonCoinPickup.h"
 #include "NeonHazardBarrier.h"
+#include "NeonLevelGenerator.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -19,6 +20,7 @@ bool FNeonCoinDashScoreAndWinTest::RunTest(const FString& /*Parameters*/)
 
 	TestEqual(TEXT("Initial score is zero"), GameMode->GetScore(), 0);
 	TestEqual(TEXT("Initial coins is zero"), GameMode->GetCoinsCollected(), 0);
+	TestFalse(TEXT("Door starts locked"), GameMode->IsDoorOpen());
 	TestEqual(TEXT("Initial state is Playing"), GameMode->GetMatchState(), ENeonMatchState::Playing);
 
 	GameMode->AddCoinScore(10);
@@ -27,7 +29,8 @@ bool FNeonCoinDashScoreAndWinTest::RunTest(const FString& /*Parameters*/)
 	TestEqual(TEXT("Still playing before target"), GameMode->GetMatchState(), ENeonMatchState::Playing);
 
 	GameMode->AddCoinScore(10);
-	TestEqual(TEXT("State flips to Won at target coins"), GameMode->GetMatchState(), ENeonMatchState::Won);
+	TestTrue(TEXT("Door unlocks at target coins"), GameMode->IsDoorOpen());
+	TestEqual(TEXT("State flips to Won without door actor"), GameMode->GetMatchState(), ENeonMatchState::Won);
 
 	GameMode->AddCoinScore(50);
 	TestEqual(TEXT("Score ignores coins after win"), GameMode->GetScore(), 35);
@@ -98,6 +101,57 @@ bool FNeonCoinDashHazardOscillationTest::RunTest(const FString& /*Parameters*/)
 
 	const FVector AtPeak = ANeonHazardBarrier::ComputeOscillatingLocation(Origin, Offset, 1.0f, PI * 0.5f, 0.0f);
 	TestTrue(TEXT("At t=pi/2 barrier reaches +offset"), AtPeak.Equals(Origin + Offset, 0.01f));
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FNeonCoinDashLevelScalingTest,
+	"NeonCoinDash.LevelScaling.LongerHarderAndComplex",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FNeonCoinDashLevelScalingTest::RunTest(const FString& /*Parameters*/)
+{
+	const FNeonLevelConfig L1 = FNeonLevelGenerator::BuildConfigForLevel(1);
+	const FNeonLevelConfig L2 = FNeonLevelGenerator::BuildConfigForLevel(2);
+	const FNeonLevelConfig L3 = FNeonLevelGenerator::BuildConfigForLevel(3);
+
+	TestTrue(TEXT("Track gets longer each level"), L2.TrackLength > L1.TrackLength && L3.TrackLength > L2.TrackLength);
+	TestTrue(TEXT("More hazards each level"), L2.HazardCount > L1.HazardCount && L3.HazardCount > L2.HazardCount);
+	TestTrue(TEXT("More coins each level"), L2.TargetCoins > L1.TargetCoins && L3.TargetCoins > L2.TargetCoins);
+	TestTrue(TEXT("Faster hazards each level"), L2.HazardSpeed > L1.HazardSpeed && L3.HazardSpeed > L2.HazardSpeed);
+	TestFalse(TEXT("Level 1 has no gaps"), L1.GapCount > 0);
+	TestTrue(TEXT("Level 2 enables gaps & vertical hazards"), L2.GapCount > 0 && L2.bEnableVerticalHazards);
+	TestTrue(TEXT("Level 3 enables double hazards"), L3.bEnableDoubleHazards);
+
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(
+	FNeonCoinDashRandomSeedTest,
+	"NeonCoinDash.LevelScaling.RandomSeedVariation",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
+
+bool FNeonCoinDashRandomSeedTest::RunTest(const FString& /*Parameters*/)
+{
+	const FNeonLevelConfig Config = FNeonLevelGenerator::BuildConfigForLevel(2);
+	TArray<FVector> CoinsA, HazardsA, CoinsB, HazardsB;
+	FNeonLevelGenerator::BuildLayoutPoints(Config, 101, CoinsA, HazardsA);
+	FNeonLevelGenerator::BuildLayoutPoints(Config, 909, CoinsB, HazardsB);
+
+	TestEqual(TEXT("Coin count matches config"), CoinsA.Num(), Config.TargetCoins);
+	TestEqual(TEXT("Hazard count matches config"), HazardsA.Num(), Config.HazardCount);
+
+	bool bAnyDifferent = false;
+	for (int32 i = 0; i < CoinsA.Num(); ++i)
+	{
+		if (!CoinsA[i].Equals(CoinsB[i], 1.0f))
+		{
+			bAnyDifferent = true;
+			break;
+		}
+	}
+	TestTrue(TEXT("Different seeds produce randomized coin layouts"), bAnyDifferent);
 
 	return true;
 }

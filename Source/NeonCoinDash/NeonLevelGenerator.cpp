@@ -80,6 +80,7 @@ namespace
 		if (APointLight* Light = World->SpawnActor<APointLight>(Location, FRotator::ZeroRotator, Params))
 		{
 			Light->Tags.Add(GeneratedTag);
+			Light->PointLightComponent->SetIntensityUnits(ELightUnits::Candelas);
 			Light->PointLightComponent->SetIntensity(Intensity);
 			Light->PointLightComponent->SetAttenuationRadius(Radius);
 			Light->PointLightComponent->SetLightColor(Color);
@@ -240,7 +241,6 @@ FNeonLevelConfig FNeonLevelGenerator::BuildConfigForLevel(int32 LevelNumber)
 	Config.TargetCoins = FMath::Clamp(6 + Lvl * 2, 6, 22);
 	Config.HazardCount = FMath::Clamp(2 + Lvl, 3, 12);
 	Config.HazardSpeed = FMath::Clamp(1.25f + (Lvl - 1) * 0.22f, 1.25f, 3.2f);
-	Config.TimeLimitSeconds = FMath::Max(36.0f, 58.0f + (Lvl - 1) * 8.0f);
 	Config.GapCount = FMath::Clamp(Lvl - 1, 0, 6);
 	Config.bEnableVerticalHazards = (Lvl >= 2);
 	Config.bEnableDoubleHazards = (Lvl >= 4);
@@ -492,7 +492,7 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 		}
 	}
 
-	// Well-spaced 3D sci-fi obstacles (EnergySweeper, OverheadGate, SpinningCross) — zero flat rectangles!
+	// Well-spaced 3D sci-fi obstacles (EnergySweeper, OverheadGate, SpinningCross) â€” zero flat rectangles!
 	const float MaxSweepY = FMath::Max(160.0f, TrackWidth * 0.5f - 210.0f);
 	for (int32 i = 0; i < Summary.HazardPositions.Num(); ++i)
 	{
@@ -560,7 +560,7 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 		const float Alpha = static_cast<float>(i) / static_cast<float>(FMath::Max(1, LightCount - 1));
 		const float X = Alpha * Config.TrackLength;
 		const FLinearColor LightColor = (i % 2 == 0) ? AccentA : AccentB;
-		SpawnNeonLight(World, FVector(X, 0.0f, 360.0f), LightColor, 6000.0f, 1600.0f);
+		SpawnNeonLight(World, FVector(X, 0.0f, 360.0f), LightColor, 8.0f, 850.0f);
 	}
 
 	return Summary;

@@ -43,10 +43,7 @@ void ANeonCoinDashHUD::DrawHUD()
 
 	// Top-right timer + exit door + stance + best time
 	DrawRect(FLinearColor(0.02f, 0.04f, 0.08f, 0.78f), W - 290.0f, 20.0f, 270.0f, 136.0f);
-	const FLinearColor TimeColor = GameMode->GetTimeRemaining() <= 10.0f
-		? FLinearColor(1.0f, 0.3f, 0.4f, 1.0f)
-		: FLinearColor(0.9f, 0.94f, 0.98f, 1.0f);
-	DrawText(FString::Printf(TEXT("TIME   %.1fs"), GameMode->GetTimeRemaining()), TimeColor, W - 272.0f, 28.0f, Font, 1.3f);
+	DrawText(FString::Printf(TEXT("RUN   %.1fs"), GameMode->GetElapsedRunSeconds()), FLinearColor::White, W - 272.0f, 28.0f, Font, 1.3f);
 	DrawText(TEXT("EXIT DOOR: OPEN"), FLinearColor(0.25f, 0.92f, 0.52f, 1.0f), W - 272.0f, 60.0f, Font, 1.12f);
 
 	const float BestTime = GameMode->GetBestTimeForCurrentLevel();
@@ -235,13 +232,6 @@ void ANeonCoinDashHUD::DrawHUD()
 		return;
 	}
 
-	if (GameMode->GetMatchState() == ENeonMatchState::Lost)
-	{
-		DrawRect(FLinearColor(0.01f, 0.02f, 0.05f, 0.85f), W * 0.5f - 270.0f, H * 0.5f - 70.0f, 540.0f, 130.0f);
-		DrawText(TEXT("TIME UP!"), FLinearColor(1.0f, 0.25f, 0.4f, 1.0f), W * 0.5f - 95.0f, H * 0.5f - 50.0f, Font, 2.2f);
-		DrawText(FString::Printf(TEXT("Coins: %d / %d  |  Press R for New Layout"), GameMode->GetCoinsCollected(), GameMode->GetTargetCoins()),
-			FLinearColor::White, W * 0.5f - 205.0f, H * 0.5f + 12.0f, Font, 1.0f);
-	}
 }
 
 bool ANeonCoinDashHUD::HandleMenuClick(float MouseX, float MouseY, ANeonCoinDashGameMode* GameMode)

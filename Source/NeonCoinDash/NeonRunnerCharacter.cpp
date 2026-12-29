@@ -310,7 +310,7 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 	{
 		if (TriggerHazardRespawn())
 		{
-			GameMode->ApplyHazardPenalty(2.0f);
+			GameMode->OnHazardHit();
 		}
 	}
 
@@ -354,7 +354,7 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 	const bool bWantsCrouch = PC->IsInputKeyDown(EKeys::LeftControl) || PC->IsInputKeyDown(EKeys::RightControl) || PC->IsInputKeyDown(EKeys::C);
 	const bool bRollDown = PC->IsInputKeyDown(EKeys::Q) || PC->IsInputKeyDown(EKeys::LeftAlt);
 
-	// Stamina-gated Dash (Shift) — grants brief speed burst + invulnerability frames
+	// Stamina-gated Dash (Shift) â€” grants brief speed burst + invulnerability frames
 	if (bDashDown && !bWasDashDown && DashComponent && CurrentStance != ENeonRunnerStance::DodgeRolling)
 	{
 		if (DashComponent->TryTriggerDash())
@@ -365,7 +365,7 @@ void ANeonRunnerCharacter::Tick(float DeltaSeconds)
 	}
 	bWasDashDown = bDashDown;
 
-	// Dodge Roll (Q / Alt) — grants brief invulnerability through lasers!
+	// Dodge Roll (Q / Alt) â€” grants brief invulnerability through lasers!
 	if (bRollDown && !bWasRollDown)
 	{
 		StartDodgeRoll(InputDir.IsNearlyZero() ? ForwardDir : InputDir);

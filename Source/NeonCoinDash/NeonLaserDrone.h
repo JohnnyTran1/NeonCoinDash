@@ -35,9 +35,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NeonCoinDash")
 	float IdleDuration = 1.15f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NeonCoinDash")
-	float TimePenaltySeconds = 3.0f;
-
 protected:
 	virtual void BeginPlay() override;
 

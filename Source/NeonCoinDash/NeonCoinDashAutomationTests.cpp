@@ -20,7 +20,6 @@ bool FNeonCoinDashScoreAndBonusTest::RunTest(const FString& /*Parameters*/)
 	ANeonCoinDashGameMode* GameMode = NewObject<ANeonCoinDashGameMode>();
 	GameMode->TargetCoins = 3;
 	GameMode->AllCoinsBonusPoints = 100;
-	GameMode->MatchDurationSeconds = 30.0f;
 	GameMode->ResetMatch();
 
 	TestEqual(TEXT("Initial score is zero"), GameMode->GetScore(), 0);
@@ -44,31 +43,24 @@ bool FNeonCoinDashScoreAndBonusTest::RunTest(const FString& /*Parameters*/)
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(
-	FNeonCoinDashTimerLossTest,
-	"NeonCoinDash.GameMode.TimerLoss",
+	FNeonCoinDashUntimedRunTest,
+	"NeonCoinDash.GameMode.UntimedRun",
 	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ProductFilter)
 
-bool FNeonCoinDashTimerLossTest::RunTest(const FString& /*Parameters*/)
+bool FNeonCoinDashUntimedRunTest::RunTest(const FString& /*Parameters*/)
 {
 	ANeonCoinDashGameMode* GameMode = NewObject<ANeonCoinDashGameMode>();
 	GameMode->TargetCoins = 5;
-	GameMode->MatchDurationSeconds = 10.0f;
 	GameMode->ResetMatch();
 
-	GameMode->AdvanceMatchTimer(4.0f);
-	TestEqual(TEXT("Time decreases correctly"), GameMode->GetTimeRemaining(), 6.0f);
-	TestEqual(TEXT("Still playing before timeout"), GameMode->GetMatchState(), ENeonMatchState::Playing);
-
-	GameMode->ApplyHazardPenalty(3.0f);
-	TestEqual(TEXT("Hazard penalty deducts time"), GameMode->GetTimeRemaining(), 3.0f);
-
-	GameMode->AdvanceMatchTimer(12.0f);
-	TestEqual(TEXT("Time clamps at zero"), GameMode->GetTimeRemaining(), 0.0f);
-	TestEqual(TEXT("State flips to Lost on timeout"), GameMode->GetMatchState(), ENeonMatchState::Lost);
-
+	GameMode->AdvanceMatchTimer(3600.0f);
+	GameMode->OnHazardHit();
+	TestEqual(TEXT("No timeout or time penalty"), GameMode->GetElapsedRunSeconds(), 3600.0f);
+	TestEqual(TEXT("Run stays active"), GameMode->GetMatchState(), ENeonMatchState::Playing);
 	GameMode->AddCoinScore(10);
-	TestEqual(TEXT("Score ignores coins after loss"), GameMode->GetScore(), 0);
-
+	TestEqual(TEXT("Scoring stays active"), GameMode->GetScore(), 10);
+	GameMode->ResetMatch();
+	TestEqual(TEXT("New run resets elapsed time"), GameMode->GetElapsedRunSeconds(), 0.0f);
 	return true;
 }
 

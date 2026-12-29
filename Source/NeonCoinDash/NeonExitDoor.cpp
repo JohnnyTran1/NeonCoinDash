@@ -57,7 +57,8 @@ ANeonExitDoor::ANeonExitDoor()
 	PortalLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("PortalLight"));
 	PortalLight->SetupAttachment(TriggerBox);
 	PortalLight->SetRelativeLocation(FVector(-140.0f, 0.0f, 80.0f));
-	PortalLight->SetIntensity(32000.0f);
+	PortalLight->SetIntensityUnits(ELightUnits::Candelas);
+	PortalLight->SetIntensity(3.0f);
 	PortalLight->SetAttenuationRadius(1700.0f);
 }
 
@@ -74,8 +75,8 @@ void ANeonExitDoor::Tick(float DeltaSeconds)
 	PulseTime += DeltaSeconds;
 	if (PortalLight)
 	{
-		const float BaseIntensity = bDoorOpen ? 10500.0f : 4500.0f;
-		const float Pulse = bDoorOpen ? 2800.0f * FMath::Sin(PulseTime * 4.0f) : 800.0f * FMath::Sin(PulseTime * 2.0f);
+		const float BaseIntensity = bDoorOpen ? 6.0f : 3.0f;
+		const float Pulse = bDoorOpen ? 0.6f * FMath::Sin(PulseTime * 4.0f) : 0.25f * FMath::Sin(PulseTime * 2.0f);
 		PortalLight->SetIntensity(BaseIntensity + Pulse);
 	}
 }

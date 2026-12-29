@@ -19,16 +19,6 @@ def spawn_box(actor_sub, label, loc, scale, mesh_path="/Engine/BasicShapes/Cube.
     actor.set_actor_scale3d(unreal.Vector(*scale))
     return actor
 
-def add_point_light(actor_sub, label, loc, color_rgb, intensity=8000.0, radius=1400.0):
-    light = actor_sub.spawn_actor_from_class(unreal.PointLight, unreal.Vector(*loc), unreal.Rotator(0, 0, 0))
-    light.set_actor_label(label)
-    light.set_folder_path("Lighting")
-    plc = light.point_light_component
-    plc.set_editor_property("intensity", intensity)
-    plc.set_editor_property("attenuation_radius", radius)
-    plc.set_light_color(unreal.LinearColor(color_rgb[0], color_rgb[1], color_rgb[2], 1.0))
-    return light
-
 def build():
     level_sub, actor_sub = get_subsystems()
     if unreal.EditorAssetLibrary.does_asset_exist(MAP_PATH):
@@ -99,10 +89,11 @@ def build():
         h.set_editor_property("phase_offset", phase)
 
     # Lighting: moody dusk/neon look
-    dir_light = actor_sub.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 600), unreal.Rotator(-38, -35, 0))
+    dir_light = actor_sub.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 600), unreal.Rotator(roll=0, pitch=-32, yaw=22))
     dir_light.set_actor_label("KeyLight")
     dir_light.set_folder_path("Lighting")
-    dir_light.light_component.set_editor_property("intensity", 2.2)
+    dir_light.light_component.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+    dir_light.light_component.set_editor_property("intensity", 6.0)
     dir_light.light_component.set_light_color(unreal.LinearColor(0.65, 0.8, 1.0, 1.0))
 
     sky_light = actor_sub.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 800), unreal.Rotator(0, 0, 0))
@@ -110,10 +101,7 @@ def build():
     sky_light.set_folder_path("Lighting")
     sky_light.light_component.set_editor_property("intensity", 0.9)
 
-    add_point_light(actor_sub, "NeonLight_Start", (-1950, 0, 320), (0.05, 0.9, 1.0), 18000.0, 1600.0)
-    add_point_light(actor_sub, "NeonLight_MidA", (-400, -260, 360), (1.0, 0.15, 0.6), 20000.0, 1700.0)
-    add_point_light(actor_sub, "NeonLight_MidB", (650, 260, 360), (0.15, 0.95, 1.0), 20000.0, 1700.0)
-    add_point_light(actor_sub, "NeonLight_Finish", (2050, 0, 360), (1.0, 0.8, 0.1), 24000.0, 1800.0)
+    # The procedural level generator places accent lights along the active track.
 
     # Save the level
     saved = level_sub.save_current_level()

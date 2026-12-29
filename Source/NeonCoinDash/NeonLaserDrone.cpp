@@ -122,7 +122,7 @@ void ANeonLaserDrone::HandleBeamOverlap(
 				}
 				if (Runner->TriggerHazardRespawn())
 				{
-					GM->ApplyHazardPenalty(TimePenaltySeconds);
+					GM->OnHazardHit();
 				}
 			}
 		}

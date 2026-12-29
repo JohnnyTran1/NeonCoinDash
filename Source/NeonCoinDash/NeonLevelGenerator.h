@@ -13,7 +13,6 @@ struct NEONCOINDASH_API FNeonLevelConfig
 	int32 TargetCoins = 8;
 	int32 HazardCount = 5;
 	float HazardSpeed = 1.35f;
-	float TimeLimitSeconds = 52.0f;
 	int32 GapCount = 0;
 	bool bEnableVerticalHazards = false;
 	bool bEnableDoubleHazards = false;

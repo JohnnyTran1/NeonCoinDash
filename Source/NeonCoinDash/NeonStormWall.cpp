@@ -90,7 +90,7 @@ void ANeonStormWall::HandleOverlapBegin(
 				}
 				if (Runner->TriggerHazardRespawn())
 				{
-					GM->ApplyHazardPenalty(TimePenaltySeconds);
+					GM->OnHazardHit();
 					PushBackBehind(Runner->GetActorLocation().X);
 				}
 			}

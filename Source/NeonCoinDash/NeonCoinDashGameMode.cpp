@@ -21,7 +21,6 @@ ANeonCoinDashGameMode::ANeonCoinDashGameMode()
 	PrimaryActorTick.bCanEverTick = true;
 	DefaultPawnClass = ANeonRunnerCharacter::StaticClass();
 	HUDClass = ANeonCoinDashHUD::StaticClass();
-	TimeRemaining = MatchDurationSeconds;
 }
 
 void ANeonCoinDashGameMode::BeginPlay()
@@ -43,7 +42,6 @@ void ANeonCoinDashGameMode::BeginPlay()
 
 	const FNeonLevelConfig Config = FNeonLevelGenerator::BuildConfigForLevel(CurrentLevel);
 	TargetCoins = Config.TargetCoins;
-	MatchDurationSeconds = Config.TimeLimitSeconds;
 	bIsPaused = false;
 	ResetMatch();
 
@@ -91,7 +89,7 @@ void ANeonCoinDashGameMode::Tick(float DeltaSeconds)
 	const float UnscaledDelta = FMath::Max(0.0f, DeltaSeconds / FMath::Max(0.1f, UGameplayStatics::GetGlobalTimeDilation(this)));
 	if (MatchState == ENeonMatchState::Playing)
 	{
-		ElapsedRunSeconds += UnscaledDelta;
+		AdvanceMatchTimer(UnscaledDelta);
 	}
 
 	if (ComboTimeRemaining > 0.0f)
@@ -122,7 +120,6 @@ void ANeonCoinDashGameMode::Tick(float DeltaSeconds)
 		ToastTimeRemaining = FMath::Max(0.0f, ToastTimeRemaining - UnscaledDelta);
 	}
 
-	AdvanceMatchTimer(DeltaSeconds);
 }
 
 void ANeonCoinDashGameMode::AddCoinScore(int32 Points)
@@ -237,21 +234,16 @@ void ANeonCoinDashGameMode::AdvanceMatchTimer(float DeltaSeconds)
 		return;
 	}
 
-	TimeRemaining = FMath::Max(0.0f, TimeRemaining - DeltaSeconds);
-	if (TimeRemaining <= 0.0f)
-	{
-		MatchState = ENeonMatchState::Lost;
-	}
+	ElapsedRunSeconds += DeltaSeconds;
 }
 
-void ANeonCoinDashGameMode::ApplyHazardPenalty(float PenaltySeconds)
+void ANeonCoinDashGameMode::OnHazardHit()
 {
-	if (MatchState != ENeonMatchState::Playing || PenaltySeconds <= 0.0f)
+	if (MatchState != ENeonMatchState::Playing)
 	{
 		return;
 	}
 	PlaySynthSfx(TEXT("Hit"));
-	AdvanceMatchTimer(PenaltySeconds);
 }
 
 void ANeonCoinDashGameMode::ResetMatch()
@@ -265,7 +257,6 @@ void ANeonCoinDashGameMode::ResetMatch()
 	SlowMoTimeRemaining = 0.0f;
 	ElapsedRunSeconds = 0.0f;
 	ToastTimeRemaining = 0.0f;
-	TimeRemaining = MatchDurationSeconds;
 	bDoorUnlocked = true;
 	bAllCoinsBonusAwarded = false;
 	MatchState = ENeonMatchState::Playing;
@@ -401,9 +392,9 @@ void ANeonCoinDashGameMode::ApplyVisualSettingsToWorld()
 		P.bOverride_AutoExposureBias = true;
 		P.AutoExposureBias = FMath::Lerp(-0.7f, 0.3f, (S.Brightness - 0.30f) / 1.10f);
 		P.bOverride_AutoExposureMinBrightness = true;
-		P.AutoExposureMinBrightness = 0.85f;
+		P.AutoExposureMinBrightness = 1.0f;
 		P.bOverride_AutoExposureMaxBrightness = true;
-		P.AutoExposureMaxBrightness = 1.15f;
+		P.AutoExposureMaxBrightness = 1.0f;
 
 		P.bOverride_BloomIntensity = true;
 		P.BloomIntensity = S.BloomIntensity;

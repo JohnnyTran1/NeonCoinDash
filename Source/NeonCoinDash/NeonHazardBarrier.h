@@ -49,9 +49,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NeonCoinDash")
 	float SpinSpeedDegPerSec = 95.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NeonCoinDash", meta = (ClampMin = "0.0"))
-	float TimePenaltySeconds = 3.0f;
-
 protected:
 	virtual void BeginPlay() override;
 

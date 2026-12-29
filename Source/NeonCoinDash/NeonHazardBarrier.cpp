@@ -201,7 +201,7 @@ void ANeonHazardBarrier::HandleOverlapBegin(
 				if (Runner->TriggerHazardRespawn())
 				{
 					ANeonBurstRing::SpawnBurst(World, Runner->GetActorLocation(), TEXT("/Game/Materials/Synthwave/M_Synth_NeonMagenta.M_Synth_NeonMagenta"), 3.4f, 0.40f);
-					GameMode->ApplyHazardPenalty(TimePenaltySeconds);
+					GameMode->OnHazardHit();
 				}
 			}
 		}

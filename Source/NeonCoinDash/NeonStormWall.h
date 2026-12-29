@@ -23,9 +23,6 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NeonCoinDash")
 	float AdvanceSpeed = 190.0f;
 
-	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "NeonCoinDash")
-	float TimePenaltySeconds = 4.0f;
-
 protected:
 	virtual void BeginPlay() override;
 

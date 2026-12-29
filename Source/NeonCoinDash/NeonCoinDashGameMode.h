@@ -13,8 +13,7 @@ UENUM(BlueprintType)
 enum class ENeonMatchState : uint8
 {
 	Playing,
-	Won,
-	Lost
+	Won
 };
 
 UCLASS()
@@ -35,7 +34,7 @@ public:
 	void AdvanceMatchTimer(float DeltaSeconds);
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash")
-	void ApplyHazardPenalty(float PenaltySeconds = 3.0f);
+	void OnHazardHit();
 
 	UFUNCTION(BlueprintCallable, Category = "NeonCoinDash|PowerUps")
 	void ActivatePowerUp(ENeonPowerUpType Type, float DurationSeconds = 7.0f);
@@ -134,7 +133,7 @@ public:
 	int32 GetTargetCoins() const { return TargetCoins; }
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
-	float GetTimeRemaining() const { return TimeRemaining; }
+	float GetElapsedRunSeconds() const { return ElapsedRunSeconds; }
 
 	UFUNCTION(BlueprintPure, Category = "NeonCoinDash")
 	bool IsDoorOpen() const { return bDoorUnlocked; }
@@ -153,9 +152,6 @@ public:
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "NeonCoinDash|Rules", meta = (ClampMin = "0"))
 	int32 AllCoinsBonusPoints = 100;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "NeonCoinDash|Rules", meta = (ClampMin = "1.0"))
-	float MatchDurationSeconds = 60.0f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadWrite, Category = "NeonCoinDash|Rules")
 	float ComboWindowSeconds = 3.5f;
@@ -196,9 +192,6 @@ private:
 
 	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
 	float SlowMoTimeRemaining = 0.0f;
-
-	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
-	float TimeRemaining = 60.0f;
 
 	UPROPERTY(VisibleInstanceOnly, Category = "NeonCoinDash|State")
 	float ElapsedRunSeconds = 0.0f;

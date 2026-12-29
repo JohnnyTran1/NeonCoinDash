@@ -7,7 +7,6 @@
 #include "NeonCoinDashGameMode.generated.h"
 
 class ANeonExitDoor;
-class ANeonStormWall;
 
 UENUM(BlueprintType)
 enum class ENeonMatchState : uint8
@@ -210,9 +209,6 @@ private:
 
 	UPROPERTY()
 	TObjectPtr<ANeonExitDoor> ActiveExitDoor;
-
-	UPROPERTY()
-	TObjectPtr<ANeonStormWall> ActiveStormWall;
 
 	FString ToastMessage;
 	float ToastTimeRemaining = 0.0f;

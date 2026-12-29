@@ -277,7 +277,6 @@ bool FNeonCoinDashComboAndPowerUpsTest::RunTest(const FString& /*Parameters*/)
 
 	const FNeonLevelConfig L2 = FNeonLevelGenerator::BuildConfigForLevel(2);
 	TestTrue(TEXT("Level 2 enables drones & falling platforms"), L2.bEnableDrones && L2.bEnableFallingPlatforms);
-	TestTrue(TEXT("Storm wall speeds up each level"), L2.StormWallSpeed > FNeonLevelGenerator::BuildConfigForLevel(1).StormWallSpeed);
 
 	return true;
 }

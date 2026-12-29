@@ -26,7 +26,6 @@
 #include "NeonLaserDrone.h"
 #include "NeonMovingPlatform.h"
 #include "NeonPowerUp.h"
-#include "NeonStormWall.h"
 
 namespace
 {
@@ -247,7 +246,6 @@ FNeonLevelConfig FNeonLevelGenerator::BuildConfigForLevel(int32 LevelNumber)
 	Config.bEnableElevatedPaths = (Lvl >= 2);
 	Config.bEnableDrones = (Lvl >= 2);
 	Config.bEnableFallingPlatforms = (Lvl >= 2);
-	Config.StormWallSpeed = FMath::Clamp(145.0f + (Lvl - 1) * 28.0f, 145.0f, 340.0f);
 	return Config;
 }
 
@@ -304,7 +302,7 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 			Actor->IsA<ANeonExitDoor>() || Actor->IsA<ANeonPowerUp>() ||
 			Actor->IsA<ANeonBoostPad>() || Actor->IsA<ANeonCheckpoint>() ||
 			Actor->IsA<ANeonMovingPlatform>() || Actor->IsA<ANeonFallingPlatform>() ||
-			Actor->IsA<ANeonStormWall>() || Actor->IsA<ANeonLaserDrone>();
+			Actor->IsA<ANeonLaserDrone>();
 		const FString Label = Actor->GetActorNameOrLabel();
 		const bool bIsStaticPlaceholder = Actor->IsA<AStaticMeshActor>() && (
 			Label.Contains(TEXT("Runway")) || Label.Contains(TEXT("Start_Pad")) ||
@@ -366,16 +364,8 @@ FNeonGeneratedLevelSummary FNeonLevelGenerator::GenerateWorld(UWorld* World, con
 
 	// Start pad
 	SpawnStyledMesh(World, CubeMesh, MatGrid, FVector(-140.0f, 0.0f, -25.0f), FVector(5.2f, TrackWidth / 100.0f + 1.0f, 0.5f), FLinearColor(0.11f, 0.16f, 0.28f, 1.0f));
-	SpawnStyledMesh(World, CubeMesh, MatAccentA, FVector(-400.0f, 0.0f, 90.0f), FVector(0.35f, TrackWidth / 100.0f + 1.0f, 2.2f), AccentA);
+	SpawnStyledMesh(World, CubeMesh, MatAccentA, FVector(-400.0f, 0.0f, 4.0f), FVector(0.35f, TrackWidth / 100.0f + 1.0f, 0.08f), AccentA);
 	Summary.StartSpawnLocation = FVector(-120.0f, 0.0f, 110.0f);
-
-	// 4. Creeping Synthwave Storm-Wall behind the player!
-	Summary.StormWall = World->SpawnActor<ANeonStormWall>(FVector(-920.0f, 0.0f, 220.0f), FRotator::ZeroRotator, SpawnParams);
-	if (Summary.StormWall)
-	{
-		Summary.StormWall->Tags.Add(GeneratedTag);
-		Summary.StormWall->AdvanceSpeed = Config.StormWallSpeed;
-	}
 
 	float CursorX = 120.0f;
 	for (int32 s = 0; s <= Config.GapCount; ++s)

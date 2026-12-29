@@ -13,7 +13,6 @@
 #include "NeonExitDoor.h"
 #include "NeonLevelGenerator.h"
 #include "NeonRunnerCharacter.h"
-#include "NeonStormWall.h"
 #include "Sound/SoundBase.h"
 
 ANeonCoinDashGameMode::ANeonCoinDashGameMode()
@@ -47,7 +46,6 @@ void ANeonCoinDashGameMode::BeginPlay()
 
 	const FNeonGeneratedLevelSummary Summary = FNeonLevelGenerator::GenerateWorld(GetWorld(), Config, CurrentSeed);
 	ActiveExitDoor = Summary.ExitDoor;
-	ActiveStormWall = Summary.StormWall;
 	if (ActiveExitDoor)
 	{
 		ActiveExitDoor->SetDoorOpen(true);
@@ -190,10 +188,6 @@ void ANeonCoinDashGameMode::NotifyCheckpointReached(float CheckpointX)
 {
 	ShowToast(TEXT("CHECKPOINT SAVED!"), 1.5f);
 	PlaySynthSfx(TEXT("Checkpoint"));
-	if (ActiveStormWall)
-	{
-		ActiveStormWall->PushBackBehind(CheckpointX);
-	}
 }
 
 void ANeonCoinDashGameMode::PlaySynthSfx(FName Key)
